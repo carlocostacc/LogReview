@@ -1,0 +1,188 @@
+﻿Project,ChangeID,Subject,FilePath,Line,PatchSet,CommentID,ReplyTo,Author,Message,Date,Unresolved,CommitID,ReviewURL,MatchedKeywords
+cinder,994819,Fix service_uuid not set on cinder manage volumes,/PATCHSET_LEVEL,,5,08a826e8_afe45bfd,,Brian Rosmaita,"In case you're not familiar with cinder release notes, you can find info here:
+https://docs.openstack.org/cinder/latest/contributor/releasenotes.html",2026-12-22 13:58:49.000000000,False,95cd7e9b0664fe7fbdd131a10b16b8217a18e30e,https://review.opendev.org/c/openstack/cinder/+/994819,info
+cinder,994819,Fix service_uuid not set on cinder manage volumes,cinder/volume/manager.py,3257,4,eee4c041_e5dd94f9,e34a5fbf_caeae641,Vinícius Fernando Rocha Lobo,"I cannot set service_uuid before _run_manage_existing_flow_engine because vol_ref is the volume object returned by the flow engine after it completes (see manage_existing.py:ManageExistingTask.execute which returns {'volume': volume} after calling volume.save()). Before the flow runs, we don't have the final committed volume reference yet.
+
+This placement mirrors create_volume (line 849-854 in manager.py), which also sets service_uuid and shared_targets after the create flow completes, immediately before the final LOG.info.
+
+Regarding race conditions: the volume is in managing status while the flow runs and transitions to available only in CreateVolumeOnFinishTask at the end of the flow. Our save() happens after the flow returns but before anything else can consume the volume, so there is no window for an attach request to see the volume without service_uuid.",2026-06-30 13:51:37.000000000,True,8ed28b5f116cbba0fdbd726a2ef4f0ec9c0dab19,https://review.opendev.org/c/openstack/cinder/+/994819,log.info
+cinder,1019236,IBM SVF: remove SSH retry loop and sleep,/PATCHSET_LEVEL,,2,b08ba0fc_a69324b4,,Akshay Ranade,"zuul failures is not because of the code changes. 
+
+The logs suggest some issues with tox.ini:
+ERROR: Invalid requirement: '{packages}': Expected package name at the start of dependency specifier
+    {packages}",2026-12-15 08:43:28.000000000,False,92ed6b49dce4ba164eeda050e9ba3c86e5635c65,https://review.opendev.org/c/openstack/cinder/+/1019236,logs
+cinder,934261,Handle glance disk_format=gpt images,/PATCHSET_LEVEL,,6,0a49a1ec_047d5b62,,Amit Uniyal,"recheck
+
+unrealted server deletion (test_delete_server_while_in_building_state) failed in `cinder-tempest-plugin-lvm-lio-barbican` 
+
+```
+    Response - Headers: {'date': 'Mon, 16 Nov 2026 13:14:52 GMT', 'server': 'Apache/2.4.58 (Ubuntu)', 'content-length': '1363', 'content-type': 'application/json', 'openstack-api-version': 'compute 2.1', 'x-openstack-nova-api-version': '2.1', 'vary': 'OpenStack-API-Version,X-OpenStack-Nova-API-Version', 'x-openstack-request-id': 'req-f469d457-f018-4a47-ac69-578e86338cd9', 'x-compute-request-id': 'req-f469d457-f018-4a47-ac69-578e86338cd9', 'connection': 'close', 'status': '200', 'content-location': 'https://158.69.73.90/compute/v2.1/servers/bd4f7f4c-cde9-44a9-9a99-d360585410da'}
+        Body: b'{""server"": {""accessIPv4"": """", ""accessIPv6"": """", ""addresses"": {}, ""created"": ""2026-11-16T13:14:40Z"", ""flavor"": {""id"": ""42"", ""links"": [{""rel"": ""bookmark"", ""href"": ""https://158.69.73.90/compute/flavors/42""}]}, ""hostId"": """", ""id"": ""bd4f7f4c-cde9-44a9-9a99-d360585410da"", ""image"": {""id"": ""a3e2639f-5414-4750-8667-c512f39c9475"", ""links"": [{""rel"": ""bookmark"", ""href"": ""https://158.69.73.90/compute/images/a3e2639f-5414-4750-8667-c512f39c9475""}]}, ""links"": [{""rel"": ""self"", ""href"": ""https://158.69.73.90/compute/v2.1/servers/bd4f7f4c-cde9-44a9-9a99-d360585410da""}, {""rel"": ""bookmark"", ""href"": ""https://158.69.73.90/compute/servers/bd4f7f4c-cde9-44a9-9a99-d360585410da""}], ""metadata"": {}, ""name"": ""tempest-DeleteServersTestJSON-server-1666901790"", ""status"": ""ERROR"", ""tenant_id"": ""96c6fc52277246c3acaf612413829b84"", ""user_id"": ""d61f71449eb54f04a1b92eac579e38aa"", ""updated"": ""2026-11-16T13:14:52Z"", ""OS-DCF:diskConfig"": ""MANUAL"", ""fault"": {""code"": 500, ""created"": ""2026-11-16T13:14:52Z"", ""message"": ""Build of instance bd4f7f4c-cde9-44a9-9a99-d360585410da aborted: Failure prepping block device.""}, ""OS-EXT-AZ:availability_zone"": """", ""config_drive"": """", ""key_name"": null, ""OS-SRV-USG:launched_at"": null, ""OS-SRV-USG:terminated_at"": null, ""OS-EXT-STS:task_state"": null, ""OS-EXT-STS:vm_state"": ""error"", ""OS-EXT-STS:power_state"": 0, ""os-extended-volumes:volumes_attached"": []}}'
+2026-11-16 13:14:52,678 104459 INFO     [tempest.common.waiters] State transition ""BUILD/deleting"" ==> ""ERROR/None"" after 10 second wait
+}}}
+
+Traceback (most recent call last):
+  File ""/opt/stack/tempest/tempest/api/compute/servers/test_delete_server.py"", line 44, in test_delete_server_while_in_building_state
+    waiters.wait_for_server_termination(self.servers_client, server['id'])
+  File ""/opt/stack/tempest/tempest/common/waiters.py"", line 136, in wait_for_server_termination
+    raise lib_exc.DeleteErrorException(details, server_id=server_id)
+tempest.lib.exceptions.DeleteErrorException: Resource %(resource_id)s failed to delete and is in ERROR status
+Details: Server bd4f7f4c-cde9-44a9-9a99-d360585410da failed to delete and is in ERROR status. Fault: {'code': 500, 'created': '2026-11-16T13:14:52Z', 'message': 'Build of instance bd4f7f4c-cde9-44a9-9a99-d360585410da aborted: Failure prepping block device.'}.
+
+```
+
+thanks Pranali, comments are addressed, lgtm",2026-11-17 04:34:09.000000000,False,cc88057768aa2b48edf2bc3fe5d12288c71f3745,https://review.opendev.org/c/openstack/cinder/+/934261,"info, traceback"
+cinder,934261,Handle glance disk_format=gpt images,/PATCHSET_LEVEL,,6,da99790f_c5de5665,,Amit Uniyal,"recheck 
+
+tempest server deletion failed for job `cinder-tempest-plugin-lvm-lio-barbican 
+`
+seems unrelated
+```
+2026-11-16 13:14:52,668 104459 DEBUG    [tempest.lib.common.rest_client] Request - Headers: {'Content-Type': 'application/json', 'Accept': 'application/json', 'X-Auth-Token': '<omitted>'}
+        Body: None
+    Response - Headers: {'date': 'Mon, 16 Nov 2026 13:14:52 GMT', 'server': 'Apache/2.4.58 (Ubuntu)', 'content-length': '1363', 'content-type': 'application/json', 'openstack-api-version': 'compute 2.1', 'x-openstack-nova-api-version': '2.1', 'vary': 'OpenStack-API-Version,X-OpenStack-Nova-API-Version', 'x-openstack-request-id': 'req-f469d457-f018-4a47-ac69-578e86338cd9', 'x-compute-request-id': 'req-f469d457-f018-4a47-ac69-578e86338cd9', 'connection': 'close', 'status': '200', 'content-location': 'https://158.69.73.90/compute/v2.1/servers/bd4f7f4c-cde9-44a9-9a99-d360585410da'}
+        Body: b'{""server"": {""accessIPv4"": """", ""accessIPv6"": """", ""addresses"": {}, ""created"": ""2026-11-16T13:14:40Z"", ""flavor"": {""id"": ""42"", ""links"": [{""rel"": ""bookmark"", ""href"": ""https://158.69.73.90/compute/flavors/42""}]}, ""hostId"": """", ""id"": ""bd4f7f4c-cde9-44a9-9a99-d360585410da"", ""image"": {""id"": ""a3e2639f-5414-4750-8667-c512f39c9475"", ""links"": [{""rel"": ""bookmark"", ""href"": ""https://158.69.73.90/compute/images/a3e2639f-5414-4750-8667-c512f39c9475""}]}, ""links"": [{""rel"": ""self"", ""href"": ""https://158.69.73.90/compute/v2.1/servers/bd4f7f4c-cde9-44a9-9a99-d360585410da""}, {""rel"": ""bookmark"", ""href"": ""https://158.69.73.90/compute/servers/bd4f7f4c-cde9-44a9-9a99-d360585410da""}], ""metadata"": {}, ""name"": ""tempest-DeleteServersTestJSON-server-1666901790"", ""status"": ""ERROR"", ""tenant_id"": ""96c6fc52277246c3acaf612413829b84"", ""user_id"": ""d61f71449eb54f04a1b92eac579e38aa"", ""updated"": ""2026-11-16T13:14:52Z"", ""OS-DCF:diskConfig"": ""MANUAL"", ""fault"": {""code"": 500, ""created"": ""2026-11-16T13:14:52Z"", ""message"": ""Build of instance bd4f7f4c-cde9-44a9-9a99-d360585410da aborted: Failure prepping block device.""}, ""OS-EXT-AZ:availability_zone"": """", ""config_drive"": """", ""key_name"": null, ""OS-SRV-USG:launched_at"": null, ""OS-SRV-USG:terminated_at"": null, ""OS-EXT-STS:task_state"": null, ""OS-EXT-STS:vm_state"": ""error"", ""OS-EXT-STS:power_state"": 0, ""os-extended-volumes:volumes_attached"": []}}'
+2026-11-16 13:14:52,678 104459 INFO     [tempest.common.waiters] State transition ""BUILD/deleting"" ==> ""ERROR/None"" after 10 second wait
+}}}
+
+Traceback (most recent call last):
+  File ""/opt/stack/tempest/tempest/api/compute/servers/test_delete_server.py"", line 44, in test_delete_server_while_in_building_state
+    waiters.wait_for_server_termination(self.servers_client, server['id'])
+  File ""/opt/stack/tempest/tempest/common/waiters.py"", line 136, in wait_for_server_termination
+    raise lib_exc.DeleteErrorException(details, server_id=server_id)
+tempest.lib.exceptions.DeleteErrorException: Resource %(resource_id)s failed to delete and is in ERROR status
+Details: Server bd4f7f4c-cde9-44a9-9a99-d360585410da failed to delete and is in ERROR status. Fault: {'code': 500, 'created': '2026-11-16T13:14:52Z', 'message': 'Build of instance bd4f7f4c-cde9-44a9-9a99-d360585410da aborted: Failure prepping block device.'}.
+
+
+```",2026-11-24 14:26:33.000000000,False,cc88057768aa2b48edf2bc3fe5d12288c71f3745,https://review.opendev.org/c/openstack/cinder/+/934261,"debug, info, traceback"
+cinder,934261,Handle glance disk_format=gpt images,/PATCHSET_LEVEL,,8,66e28549_65cea40a,,Amit Uniyal,"recheck
+
+ceph tempest job failed with test - `tempest.api.image.v2.test_images.ImportImagesTest.test_image_web_download_import`
+
+it has lot of trace but seems unrelated to me.
+log shows the web-download task failed with HTTP 504 Gateway Timeout",2026-12-17 04:27:02.000000000,False,e831016edcea0160fde0c9a5168e7dd48c26b65f,https://review.opendev.org/c/openstack/cinder/+/934261,log
+cinder,847730,Fujitsu Driver: Add QoS support,cinder/volume/drivers/fujitsu/eternus_dx/eternus_dx_common.py,119,7,ba0cf8bc_d8db6267,,Sean McGinnis,"Do not preformat and translate log messages. This should just be the one LOG call:
+
+```
+LOG.error('create_volume, error occurred while setting volume qos. Error information: %s', ex)
+```",2022-11-21 17:18:18.000000000,True,a08a0df886b9e839d2577227c21ceb97a0154182,https://review.opendev.org/c/openstack/cinder/+/847730,"log, log.error"
+cinder,847730,Fujitsu Driver: Add QoS support,cinder/volume/drivers/fujitsu/eternus_dx/eternus_dx_common.py,119,7,d4ccf9c9_2cbd9db9,ba0cf8bc_d8db6267,XuQi,I've modified the format of this log. Thanks for your review.,2022-11-22 03:53:45.000000000,False,a08a0df886b9e839d2577227c21ceb97a0154182,https://review.opendev.org/c/openstack/cinder/+/847730,log
+cinder,847730,Fujitsu Driver: Add QoS support,cinder/volume/drivers/fujitsu/eternus_dx/eternus_dx_common.py,146,7,8e124f66_b59ed59f,,Sean McGinnis,This case is fine because the string is being used to set the message in the exception that is bubbled up. We just want to avoid early formatting and doing translation for something that is only being used in a log message.,2022-11-21 17:18:18.000000000,True,a08a0df886b9e839d2577227c21ceb97a0154182,https://review.opendev.org/c/openstack/cinder/+/847730,log
+cinder,847730,Fujitsu Driver: Add QoS support,cinder/volume/drivers/fujitsu/eternus_dx/eternus_dx_common.py,2761,7,f79eec25_f1afb78a,,Sean McGinnis,Typo: s/waring/warning/,2022-11-21 17:18:18.000000000,True,a08a0df886b9e839d2577227c21ceb97a0154182,https://review.opendev.org/c/openstack/cinder/+/847730,warning
+cinder,847730,Fujitsu Driver: Add QoS support,cinder/volume/drivers/fujitsu/eternus_dx/eternus_dx_fc.py,56,14,57d9ae59_0bb352c0,,Brian Rosmaita,Shouldn't you be raising VolumeBackendAPIException here in addition to logging the error?  (Same in the iscsi driver),2023-09-06 19:56:34.000000000,True,7cf5ecef4c9a80a6d49b216eabda85c75ebe47d6,https://review.opendev.org/c/openstack/cinder/+/847730,logging
+cinder,847730,Fujitsu Driver: Add QoS support,cinder/volume/drivers/fujitsu/eternus_dx/eternus_dx_fc.py,56,14,c4e8f8d8_a857bd0d,,Brian Rosmaita,"Shouldn't you be raising VolumeBackendAPIException here in addition to logging the error?  (Same thing in the iscsi driver)  Not a -1 because it's not related to your change, but I think it needs to be fixed.",2023-09-06 19:56:34.000000000,True,7cf5ecef4c9a80a6d49b216eabda85c75ebe47d6,https://review.opendev.org/c/openstack/cinder/+/847730,logging
+cinder,869258,Run py311 unit tests (non-voting),/PATCHSET_LEVEL,,5,f5992e32_2497b49f,,Brian Rosmaita,recheck need fresh logs,2023-02-28 14:46:24.000000000,False,144ccbba01d6a88db0a707af417676fe79b573ff,https://review.opendev.org/c/openstack/cinder/+/869258,logs
+cinder,868485,Increase size of volume image metadata values,/PATCHSET_LEVEL,,9,3097fa68_aadb3a70,,Rajat Dhasmana,"This was brought up to the ML[1] and Erno raised a good point regarding this restriction. We again discussed this at our weekly cinder meeting[2] and the idea makes sense for cinder.
+We already allow setting large image metadata values when creating a volume from image and this change makes it consistent for updating image volume metadata operation.
+If there are any future issues, we can always revert to using 255 chars and backport the fix but for now this looks good to me.
+
+[1] https://lists.openstack.org/archives/list/openstack-discuss@lists.openstack.org/thread/B7UET4JKHQU5SHH44KLSKHFBMFN3ZZYV/
+[2] https://meetings.opendev.org/meetings/cinder/2023/cinder.2023-12-13-14.00.log.html#l-124",2023-12-13 15:03:32.000000000,False,0bd1bd699d51162557dd0791ac6e79cb3149db8c,https://review.opendev.org/c/openstack/cinder/+/868485,log.html
+cinder,868485,Increase size of volume image metadata values,/PATCHSET_LEVEL,,9,5aa7776e_7d6efe08,82038aee_e89e642a,sean mooney,"its more a case of agreeing on the intended semantics and documenting them and perhaps makign nova reject any image with oversized values.
+
+i do not belive extending novas db to 64k or whatever text is woudl be approarprte
+
+truncating that values not what i was expecting, i was expecting a db error on insert and im not sure if that is relying on undefiend behavior or not.
+
+i.e. i dont know if insterting 500 chars into a 255 char filed alwasy truncates on diffent databases (sqlight vs mysql vs postgress) or if that is just an implmation detail.
+
+the behavior shoudl not alter based on diffent backends.
+
+what likely woudl be lest problamatic approch is for nova to continue to ignore custome image properties and enforce lenght limits on the ones we define.
+
+that woudl allow cinder and other project to use image metadata to sotre extended info for its own use.
+
+we woudl need to update the docs for the nova filters to make it clear that custom image propertis are not supproted by them as that is likely confusing to oeprators today.
+
+i belive there is a nova cinder cross project session next week so lets agree a path forward then, likely we can merge this but then update nova to accomidate since it looks like we whould be doing that anyway based on the lack of validation in glance in general.",2023-10-18 11:30:14.000000000,True,0bd1bd699d51162557dd0791ac6e79cb3149db8c,https://review.opendev.org/c/openstack/cinder/+/868485,info
+cinder,867345,[PURE] support IPv6 / add parameter pure_iscsi_cidr_list,cinder/volume/drivers/pure.py,2432,5,493e5251_8b41a25f,,Rajat Dhasmana,"are we sure we are receiving a byte array here? this will error out if we get a normal string
+
+    >>> 'abcd'.decode('utf8')
+    Traceback (most recent call last):
+      File ""<stdin>"", line 1, in <module>
+    AttributeError: 'str' object has no attribute 'decode'. Did you mean: 'encode'?
+
+if we aren't sure, we can add an if statement in the list comprehension
+
+    check_cidrs = [ipaddress.ip_network(item.decode('utf8')) if 
+                   isinstance(item, bytes) else ipaddress.ip_network(item)
+                   for item in cidrs]",2023-01-03 11:26:51.000000000,True,34c4130e53ab7fd850c19b66ac85587155030a23,https://review.opendev.org/c/openstack/cinder/+/867345,traceback
+cinder,855060,[Pure Storage] Fix issue with loss of replicated array,/PATCHSET_LEVEL,,8,a3d8d6f9_6586962a,,Sofia Enriquez,"Please check the Zuul logs, a unit test is failling and should be update 
+
+```
+{4} cinder.tests.unit.volume.drivers.test_pure.PureBaseVolumeDriverTestCase.test_do_setup_replicated [0.037949s] ... FAILED
+
+Captured traceback:
+~~~~~~~~~~~~~~~~~~~
+    Traceback (most recent call last):
+
+      File ""/usr/lib/python3.10/unittest/mock.py"", line 1369, in patched
+    return func(*newargs, **newkeywargs)
+
+      File ""/home/zuul/src/opendev.org/openstack/cinder/cinder/tests/unit/volume/drivers/test_pure.py"", line 1019, in test_do_setup_replicated
+    mock_setup_repl_pgroups.assert_has_calls(calls)
+
+      File ""/usr/lib/python3.10/unittest/mock.py"", line 956, in assert_has_calls
+    raise AssertionError(
+
+    AssertionError: Calls not found.
+Expected: [call(<Mock name='mock()' id='140509222086032'>, [], 'cinder-group', None, None)]
+```",2022-12-02 15:44:52.000000000,False,5d219b01f1d4c894389839069d14eaed9db547a5,https://review.opendev.org/c/openstack/cinder/+/855060,"logs, traceback"
+cinder,855060,[Pure Storage] Fix issue with loss of replicated array,/PATCHSET_LEVEL,,13,fbc47c21_58c4c36d,,Rajat Dhasmana,"Code changes looks good,
+once concern i have is the FC CI is failing and set as non-voting, any reason for that?
+pure-devstack-cinder-tempest-fc-aio http://openstack-logs.purestorage.com/60/855060/13/thirdparty-check/pure-devstack-cinder-tempest-fc-aio/421180d/ : FAILURE in 1h 55m 31s (non-voting)",2023-02-01 10:41:29.000000000,False,deeee2b363c4f6acf0e5cfaa6b2b04b6eb6c8362,https://review.opendev.org/c/openstack/cinder/+/855060,logs
+cinder,855060,[Pure Storage] Fix issue with loss of replicated array,cinder/volume/drivers/pure.py,311,9,54bad175_2a5802fa,,Rajat Dhasmana,nit: we don't need this since the logging already includes method name,2022-12-26 04:40:23.000000000,True,4ec926477a6f56e1c2d6019e1479bbd0b8c4551d,https://review.opendev.org/c/openstack/cinder/+/855060,logging
+cinder,855060,[Pure Storage] Fix issue with loss of replicated array,cinder/volume/drivers/pure.py,2552,9,1a5b4235_fee7b02d,77a2beb9_2163f94b,Simon Dodsley,True. Fixed with warning message.,2022-12-26 16:31:40.000000000,False,4ec926477a6f56e1c2d6019e1479bbd0b8c4551d,https://review.opendev.org/c/openstack/cinder/+/855060,warning
+cinder,1002720,NetApp ONTAP REST: verify LUN clone via Location UUID,/PATCHSET_LEVEL,,8,1dcb4a70_ca1dde43,,jayaanand borra,@rosmaita.fossdev@gmail.com thank you! for review. Earlier RUN of NetApp run for REST is successful with same code changes on Nov 12 https://netappopenstacklogserver.s3.us-west-1.amazonaws.com/index.html#logs/20/1002720/7/upstream-check/cinder-tempest-plugin-ontap-iscsi-rest/5745fc1/. Can you please review again,2026-12-08 05:32:37.000000000,False,a910eb74a82a47eeb71ec712b695f24d207fba38,https://review.opendev.org/c/openstack/cinder/+/1002720,logs
+cinder,1002720,NetApp ONTAP REST: verify LUN clone via Location UUID,cinder/volume/drivers/netapp/dataontap/block_cmode.py,674,4,14d6343a_0c62f972,747285df_38ce7c78,jayaanand borra,"No. The failure this change fixes is that GET /storage/luns?name=... can return no records for a LUN that exists. A name lookup before destroy would skip that destination. _cleanup_failed_lun_copy destroys by path. If the destination is already gone, destroy_lun raises and that is logged as a warning.",2026-11-03 14:25:39.000000000,False,7fabfd53fe378840c6802cbabe70879d47dfd0d5,https://review.opendev.org/c/openstack/cinder/+/1002720,"logged, warning"
+cinder,1002720,NetApp ONTAP REST: verify LUN clone via Location UUID,cinder/volume/drivers/netapp/dataontap/block_cmode.py,334,7,66e3e9eb_d8c6da4e,,Anoop Kumar Shukla,This needs to be error log.,2026-11-12 13:34:14.000000000,True,386649f6d164e91a8209cb664b46dc6e782b2946,https://review.opendev.org/c/openstack/cinder/+/1002720,log
+cinder,1002720,NetApp ONTAP REST: verify LUN clone via Location UUID,cinder/volume/drivers/netapp/dataontap/block_cmode.py,661,7,516bcb85_d0169727,,Anoop Kumar Shukla,This should be error log?,2026-11-12 13:34:14.000000000,True,386649f6d164e91a8209cb664b46dc6e782b2946,https://review.opendev.org/c/openstack/cinder/+/1002720,log
+cinder,1002720,NetApp ONTAP REST: verify LUN clone via Location UUID,cinder/volume/drivers/netapp/dataontap/block_cmode.py,665,7,08f93f66_86bd2694,,Anoop Kumar Shukla,Please move to error logging.,2026-11-12 13:34:14.000000000,True,386649f6d164e91a8209cb664b46dc6e782b2946,https://review.opendev.org/c/openstack/cinder/+/1002720,logging
+cinder,1002720,NetApp ONTAP REST: verify LUN clone via Location UUID,cinder/volume/drivers/netapp/dataontap/block_cmode.py,676,7,7aa6b3b8_e2912792,,Anoop Kumar Shukla,Error log here as well.,2026-11-12 13:34:14.000000000,True,386649f6d164e91a8209cb664b46dc6e782b2946,https://review.opendev.org/c/openstack/cinder/+/1002720,log
+cinder,1002720,NetApp ONTAP REST: verify LUN clone via Location UUID,cinder/volume/drivers/netapp/dataontap/client/client_cmode_rest.py,301,4,93a1f405_aa7752a7,,Anoop Kumar Shukla,I am not sure if returning a third response tuple is a good idea. Also trace_api can log the return headers? Can you please test with: trace_filter_func_rest_api and see if this is not the case? Adding response headers logged via trace/in logs is not a good idea.,2026-10-05 14:51:49.000000000,True,7fabfd53fe378840c6802cbabe70879d47dfd0d5,https://review.opendev.org/c/openstack/cinder/+/1002720,"log, logged, logs"
+cinder,1002720,NetApp ONTAP REST: verify LUN clone via Location UUID,cinder/volume/drivers/netapp/dataontap/client/client_cmode_rest.py,301,4,a0de8768_0bb5330d,93a1f405_aa7752a7,jayaanand borra,"Agreed. send_http_request is decorated with @trace_api(filter_function=trace_filter_func_rest_api). With trace_flags=api, that decorator logs the return value when the URL matches netapp_api_trace_pattern (default (.*)). The filter only decides whether to trace. It does not strip headers.
+
+send_http_request and invoke_successfully again return (code, body) only. Location is stored on a threading.local and read with get_last_location() before any HTTP 202 job wait. That wait issues more REST calls and would otherwise replace the LUN URL.
+
+Checked with the filter on and off:
+
+Case	Result
+TRACE_API off
+No trace lines. get_last_location() still returned the LUN URL.
+Pattern .*storage/luns.*
+Return line was (201, {}). Response Set-Cookie and Location were not logged.
+Pattern ^/cluster/jobs
+Call and return traces were suppressed.
+Same decorator, return (code, body, headers)
+The return line contained Set-Cookie and Location.
+The call trace still logs the headers Cinder sends (Accept, Content-Type, X-Dot-SVM-Name). Those are request arguments, not the ONTAP response. test_send_http_request asserts the two-tuple return and that get_last_location() has the Location. trace_filter_func_rest_api is tested next to the existing ZAPI filter tests.",2026-11-03 14:25:39.000000000,False,7fabfd53fe378840c6802cbabe70879d47dfd0d5,https://review.opendev.org/c/openstack/cinder/+/1002720,"logged, logs"
+cinder,1001100,[NetApp] Fixed NVMe over TCP multipath attach path issue,cinder/volume/drivers/netapp/dataontap/nvme_library.py,741,1,8ef9b7cf_5c252d51,,jayaanand borra,"This is the actual bug. The old code used target_portals[0] and
+put a one-element list into connection_info. os-brick only connects
+portals that Cinder advertises:
+
+  nova/virt/libvirt/volume/nvme.py connect_volume()
+    -> os_brick NVMeOFConnector.connect_volume(connection_info['data'])
+    -> _connect_target() iterates target.portals
+       native MP: nvme connect every missing portal
+       no MP: break after the first successful connect
+       failed connects are logged and skipped (continue)
+
+Empty target_portals is already rejected just above (736-739), so
+this listcomp cannot run on []. NVME_PORT/NVME_TRANSPORT are still
+the class constants 4420 / ""tcp"".
+
+No new shared state and no new lock. terminate_connection does not
+read portals; it unmaps by host NQN under
+netapp-terminate-nvme-connection-{volume.id}. Leave locking as-is
+on this backport.",2026-09-17 03:23:26.000000000,True,7c87536b3b3698c602e2e5a3f9e560211c007954,https://review.opendev.org/c/openstack/cinder/+/1001100,logged
+cinder,997962,IBM SVF: remove SSH retry loop and sleep,cinder/volume/drivers/ibm/storwize_svc/storwize_const.py,34,4,c8a48eb4_f7348cef,c9b1cdf8_273fa5af,Brian Rosmaita,"I'd like you to rethink this for several reasons.
+1. the value is declared in the constants file, but it's not really a constant, which could cause confusion when maintaining the driver, if you're only looking at the place where it's called
+2. if you really want a constant, then use a specific value, it will make it easier to debug issues
+3. if you really don't want to specify a static constant, then I think you should log the value (see my comment in svc_common.py)
+4. as Simon pointed out, this is a big change for replication.py, where the value used to be generated freshly each time
+5. if your intention was to remove duplicated code, you could make line 34 a lambda, and then you'll have ``random.randint(20, 500) / 100.0`` defined in only one place (though give it a more perspicuous name than DEFAULT_GR_SLEEP)",2026-10-28 22:05:49.000000000,True,b4867432f679db751eb878a7d1ff5a5805112845,https://review.opendev.org/c/openstack/cinder/+/997962,"debug, log"
+cinder,997962,IBM SVF: remove SSH retry loop and sleep,cinder/volume/drivers/ibm/storwize_svc/storwize_svc_common.py,4095,2,96f3d8bd_e413a936,,Rutuja Pawar,"A single failure is logged two times— once in here, and again in _run_ssh.",2026-07-28 09:49:47.000000000,True,6ecd45728b89e2196990939e0dde757f0de5ea40,https://review.opendev.org/c/openstack/cinder/+/997962,logged
+cinder,997962,IBM SVF: remove SSH retry loop and sleep,cinder/volume/drivers/ibm/storwize_svc/storwize_svc_common.py,4088,4,dee54180_1cfb2a27,e5fc9216_90376e62,Brian Rosmaita,"Don't forget to fix the non-ascii char.
+
+My real comment here, though is about line 4087 -- if you don't use a static constant for the sleep time, it would be good to log it at debug level in case you have to try to reproduce a problem.  (If you decide to go with the jitter approach, you probably don't need to log because it will be changing randomly, but if it's a ""constant"" but you don't know what the value is, it would be good to log it.)",2026-10-28 22:05:49.000000000,True,b4867432f679db751eb878a7d1ff5a5805112845,https://review.opendev.org/c/openstack/cinder/+/997962,"debug, log"
+cinder,997962,IBM SVF: remove SSH retry loop and sleep,cinder/volume/drivers/ibm/storwize_svc/storwize_svc_common.py,4086,5,fea33bdc_b14b80b6,215dd80a_c656d7ee,Akshay Ranade,"Hi Erlon, yes, that is exactly the problem. The final try/except, which formats the stderr and raises ProcessExecutionError, was inside the while loop, so the first failure raised and no retry could happen whatever attempts was. Now each failed attempt is logged inside the loop, and the error is formatted and raised once after the loop, when the attempts are exhausted. The if attempts > 0 check before the sleep makes sure we only wait when another attempt follows. Without it, a command with the default attempts=1 would also sleep after its single failure and only then raise. Note that no caller passes attempts today, so this patch fixes the retry mechanism but doesn't change the default. I'd leave the policy of which commands should retry, and how many times, to a follow-up.",2026-11-05 07:45:47.000000000,True,6013cee430e06be0d6b4882a3c7ddefe14459c9c,https://review.opendev.org/c/openstack/cinder/+/997962,logged

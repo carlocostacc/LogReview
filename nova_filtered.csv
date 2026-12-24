@@ -1,0 +1,318 @@
+﻿Project,ChangeID,Subject,FilePath,Line,PatchSet,CommentID,ReplyTo,Author,Message,Date,Unresolved,CommitID,ReviewURL,MatchedKeywords
+nova,1010194,Remove experimental warning from UnifiedLimitsDriver,/PATCHSET_LEVEL,,1,ef40cb25_21d72bdc,,melanie witt,Clean backport of the confusing warning LGTM,2026-12-12 19:27:13.000000000,False,1cbe50a2b6276ab10dcd802ea69d06794e98bc48,https://review.opendev.org/c/openstack/nova/+/1010194,warning
+nova,1010194,Remove experimental warning from UnifiedLimitsDriver,/PATCHSET_LEVEL,,1,8a03f540_ecf1b151,,Elod Illes,"clean cherry pick of a trivial patch that removes a confusing warning. merged on master. LGTM. Thanks, Maximilian o/
+(the CI failure looks unrelated)",2026-10-26 10:29:46.000000000,False,1cbe50a2b6276ab10dcd802ea69d06794e98bc48,https://review.opendev.org/c/openstack/nova/+/1010194,warning
+nova,1019479,libvirt: Do not fail a rolled back live migration,/PATCHSET_LEVEL,,1,e1964208_d4bb1283,,Dan Smith,recheck failed with retry_limit and no logs to scrutinize,2026-12-08 14:44:44.000000000,False,88a5efb22f4fd84722ad5bed4ad2a2ae3f3791f8,https://review.opendev.org/c/openstack/nova/+/1019479,logs
+nova,1007432,Reproduce bug 2166786,/PATCHSET_LEVEL,,1,1cf5652f_87265fd6,,Balazs Gibizer,"functional failure is relevant
+```
+Traceback (most recent call last):
+  File ""/home/zuul/src/opendev.org/openstack/nova/nova/tests/functional/regressions/test_bug_2166786.py"", line 89, in test_cold_migrate_server_with_PF
+    self._migrate_server(server, expected_state=""ACTIVE"")
+TypeError: InstanceHelperMixin._migrate_server() got an unexpected keyword argument 'expected_state'
+```",2026-09-25 12:02:34.000000000,False,673574a6b64e85c904147810a722073dcadad50e,https://review.opendev.org/c/openstack/nova/+/1007432,traceback
+nova,1008840,Compute RPC refactors for re-use later,/PATCHSET_LEVEL,,6,748fea1b_3a914e50,,Sylvain Bauza,recheck nova-multi-cell unrelated failure that can appear scary if you don't lookup the logs,2026-11-23 15:20:26.000000000,False,74585825e4bfa4972936d86f9bbe0793dfe8de49,https://review.opendev.org/c/openstack/nova/+/1008840,logs
+nova,1008840,Compute RPC refactors for re-use later,nova/compute/manager.py,9276,1,0409f352_394104fd,94011144_20b56b47,Balazs Gibizer,"yepp the explanation helps. I think the commit message can carry this type of guiding info, especially the `v1_pre = conductor_v2_part + compute_v2_part` but with the exact name of the function that are combined and produced",2026-11-18 16:07:34.000000000,True,02a03a9a7c3619c0603a99abc9e6da218ceda82c,https://review.opendev.org/c/openstack/nova/+/1008840,info
+nova,1008838,Initial conductor plumbing for conductor-orchestrated live migration,/PATCHSET_LEVEL,,11,c1bd3bff_99d1733b,,Balazs Gibizer,"recheck VM to VM communication issue
+```
+Traceback (most recent call last):
+  File ""/opt/stack/tempest/tempest/common/utils/__init__.py"", line 65, in wrapper
+    return f(*func_args, **func_kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File ""/opt/stack/tempest/tempest/scenario/test_security_groups_basic_ops.py"", line 525, in test_in_tenant_traffic
+    self._test_in_tenant_allow(self.primary_tenant)
+  File ""/opt/stack/tempest/tempest/scenario/test_security_groups_basic_ops.py"", line 397, in _test_in_tenant_allow
+    self.check_remote_connectivity(source=access_point_ssh,
+  File ""/opt/stack/tempest/tempest/scenario/manager.py"", line 1657, in check_remote_connectivity
+    self.fail(msg)
+  File ""/usr/lib/python3.12/unittest/case.py"", line 715, in fail
+    raise self.failureException(msg)
+AssertionError: Timed out waiting for 10.1.0.5 to become reachable from 172.24.5.155
+
+```",2026-12-10 16:48:39.000000000,False,897fddfb9a83b310395566b8a63a5b8911d8cdfc,https://review.opendev.org/c/openstack/nova/+/1008838,traceback
+nova,1008838,Initial conductor plumbing for conductor-orchestrated live migration,/PATCHSET_LEVEL,,11,a1c24057_ced422e8,,Balazs Gibizer,"recheck unrelated cinder case failed
+```
+Traceback (most recent call last):
+  File ""/opt/stack/tempest/tempest/api/volume/test_volumes_negative.py"", line 159, in test_update_volume_with_empty_volume_id
+    self.assertRaises(lib_exc.NotFound, self.volumes_client.update_volume,
+  File ""/opt/stack/tempest/.tox/tempest/lib/python3.12/site-packages/testtools/testcase.py"", line 742, in assertRaises
+    self.assertThat(our_callable, matcher)
+  File ""/opt/stack/tempest/.tox/tempest/lib/python3.12/site-packages/testtools/testcase.py"", line 759, in assertThat
+    mismatch_error = self._matchHelper(matchee, matcher, message, verbose)
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File ""/opt/stack/tempest/.tox/tempest/lib/python3.12/site-packages/testtools/testcase.py"", line 817, in _matchHelper
+    mismatch = matcher.match(matchee)
+               ^^^^^^^^^^^^^^^^^^^^^^
+  File ""/opt/stack/tempest/.tox/tempest/lib/python3.12/site-packages/testtools/matchers/_exception.py"", line 148, in match
+    mismatch = self.exception_matcher.match(typed_exc_info)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File ""/opt/stack/tempest/.tox/tempest/lib/python3.12/site-packages/testtools/matchers/_higherorder.py"", line 80, in match
+    mismatch = matcher.match(matchee)
+               ^^^^^^^^^^^^^^^^^^^^^^
+  File ""/opt/stack/tempest/.tox/tempest/lib/python3.12/site-packages/testtools/testcase.py"", line 725, in match
+    raise matchee[1].with_traceback(matchee[2])
+  File ""/opt/stack/tempest/.tox/tempest/lib/python3.12/site-packages/testtools/matchers/_exception.py"", line 136, in match
+    result = actual_callable()
+             ^^^^^^^^^^^^^^^^^
+  File ""/opt/stack/tempest/.tox/tempest/lib/python3.12/site-packages/testtools/testcase.py"", line 1573, in __call__
+    return self._callable_object(*self._args, **self._kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File ""/opt/stack/tempest/tempest/lib/services/volume/v3/volumes_client.py"", line 130, in update_volume
+    resp, body = self.put('volumes/%s' % volume_id, put_body)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File ""/opt/stack/tempest/tempest/lib/common/rest_client.py"", line 395, in put
+    return self.request('PUT', url, extra_headers, headers, body, chunked)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File ""/opt/stack/tempest/tempest/lib/services/volume/base_client.py"", line 39, in request
+    resp, resp_body = super(BaseClient, self).request(
+                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File ""/opt/stack/tempest/tempest/lib/common/rest_client.py"", line 767, in request
+    self._error_checker(resp, resp_body)
+  File ""/opt/stack/tempest/tempest/lib/common/rest_client.py"", line 861, in _error_checker
+    raise exceptions.UnexpectedContentType(str(resp.status),
+tempest.lib.exceptions.UnexpectedContentType: Unexpected content type provided
+Details: 503
+
+```",2026-12-10 09:23:11.000000000,False,897fddfb9a83b310395566b8a63a5b8911d8cdfc,https://review.opendev.org/c/openstack/nova/+/1008838,traceback
+nova,1006786,Prevent concurrent attach_volume with task_state guard,nova/conductor/manager.py,2369,1,302f941d_2b3943a2,,Kamil Sambor,"nit: IMO, this could be more informative, e.g.:LOG.warning(
+    ""Could not reset task_state (currently %(ts)s) after ""
+    ""attach_volume for instance %(inst)s; another operation ""
+    ""may have changed it."",
+    {'ts': instance.task_state, 'inst': instance.uuid})",2026-09-25 12:50:35.000000000,True,9c961486b79703c6fd1b59001004238525911b86,https://review.opendev.org/c/openstack/nova/+/1006786,log.warning
+nova,1006786,Prevent concurrent attach_volume with task_state guard,nova/tests/functional/notification_sample_tests/test_instance.py,399,3,4b03043a_77ba7299,,Balazs Gibizer,"we should not use replacement for static value. Please modify the sample file to show this value.
+
+E.g.
+```
+diff --git a/doc/notification_samples/instance-volume_attach-start.json b/doc/notification_samples/instance-volume_attach-start.json
+index 9fff9d2e56..f5d6ba601f 100644
+--- a/doc/notification_samples/instance-volume_attach-start.json
++++ b/doc/notification_samples/instance-volume_attach-start.json
+@@ -1,7 +1,10 @@
+ {
+     ""event_type"": ""instance.volume_attach.start"",
+     ""payload"": {
+-        ""$ref"": ""common_payloads/InstanceActionVolumePayload.json#""
++        ""$ref"": ""common_payloads/InstanceActionVolumePayload.json#"",
++        ""nova_object.data"": {
++            ""task_state"": ""block_device_mapping""
++        }
+     },
+     ""priority"": ""INFO"",
+     ""publisher_id"": ""nova-compute:compute""
+```
+
+//later
+or if you go with #2 then this will not be needed.",2026-09-30 12:31:47.000000000,True,1d3499d67221d940dfed78aeb004db577a0bc084,https://review.opendev.org/c/openstack/nova/+/1006786,info
+nova,1018939,Use common instance lookup/cell-mapping in remaining APIs,/PATCHSET_LEVEL,,5,e4dae4d1_b4910221,,Balazs Gibizer,"recheck unrelated:
+```
+Details: {'type': 'SecurityGroupInUse', 'message': 'Security Group 2535dacf-0817-4bca-8e47-55a6136ee30f in use.', 'detail': ''}, <traceback object at 0x7f1b9f3ee340>)
+```
+
+This looks good to me now",2026-12-09 14:13:54.000000000,False,5b2cc15309b72b5e5a812d96f711f5033c736c08,https://review.opendev.org/c/openstack/nova/+/1018939,traceback
+nova,1008837,Instance lookup support for mid-cell-migration,/COMMIT_MSG,18,2,dc29f003_ecc5a387,38deafd4_585a4dd5,Ghanshyam Maan,"> good discoveries thanks.
+> 
+> * I'm OK to do the fixes to use the common code in parallel to this series. Maybe we want to block the REST API patch on those fixes but nothing more. I see @gmaan.os14@gmail.com proposed the fix in https://review.opendev.org/c/openstack/nova/+/1018939 . I reviewed that and besides a metadata question I'm OK with it.
+>   * @gmaan.os14@gmail.com will you take care the similar cleanup in the share codepath?
+
+Yes, let me try to see if i can do server share also in same change (if that does not become long) otherwise will push it in series.
+
+> 
+> * Very good point about preventing an instance or related DB mutation during CCLM as rollback reverts those. We need to figure out how to prevent that effectively and in a future proof way.
+>  * There are probably other mutable things on an instance going through CCLM:
+>     * locking / unlocking the instance.
+>     * change the name, description, hostname, or **pinned availability zone** of the instance 
+>     *  volume attachment update can save delete_on_termination directly on the **block device mapping**.
+>     (This will be a can of worms :D )
+
+yeah, freezing the instance states/info is good point and we need to take care of those during CCLM and server tag (as Dan mentioned) can be covered there.
+
+Let me go through other API also in case we are missing anthing else than the places here.",2026-12-04 16:36:43.000000000,True,f7bf0babbd3828c909604adf762c22a69de7224e,https://review.opendev.org/c/openstack/nova/+/1008837,info
+nova,1008837,Instance lookup support for mid-cell-migration,/PATCHSET_LEVEL,,5,cc88c139_3932d848,4d4912ac_a3952264,Dan Smith,"We could, but I don't think we need to. If the destination does not unhide the instance until it has decided to keep it, I think that's a solid signal. The source hard-deleting its instance is also a signal that it has disavowed ownership. If we have a case where we really can't tell based on those two signals (and in that case, I'm worried) I guess we could check with placement as a third observer. But at that point I wonder if it would be better to just log the error and leave things for manual resolution.",2026-11-20 14:54:57.000000000,True,566e4cdf2fd2fcc82422e1dcac2f1071c51e050f,https://review.opendev.org/c/openstack/nova/+/1008837,log
+nova,1008837,Instance lookup support for mid-cell-migration,/PATCHSET_LEVEL,,5,4d4912ac_a3952264,f653fa91_bea73190,Balazs Gibizer,"I could not stop digging sorry :) I've added couple of scenarios to test / to check in the logic inline because I feel bugs.
+
+Also I just realized that we are trying to deduce if the migration is finished based on the state of the instance objects in two DBs. BUT we sort of said that the atomic source of truth for that is the state of the placement allocation. Would it be simpler using that info to decide here about the migration state? (I don't know the answer it is just an undeveloped idea)",2026-11-20 10:37:28.000000000,True,566e4cdf2fd2fcc82422e1dcac2f1071c51e050f,https://review.opendev.org/c/openstack/nova/+/1008837,info
+nova,1008837,Instance lookup support for mid-cell-migration,nova/compute/api.py,3067,2,00ec73d3_c4628fb7,82a0b32d_ff3c2dd6,Balazs Gibizer,This is now moved pretty far from the source of the exception so it is not practical to re-raise the original. In return the code become much cleaner so I'm totally OK with this trade. Also we log the warning with plenty of pointers to which cells are failed. So I'm closing this comment for hygiene. If you would like to get more information logged / encapsulated into the exception then please add an item to the https://etherpad.opendev.org/p/nova-cclm etherpad and we can get back to that improvement independently.,2026-12-08 14:22:56.000000000,False,f7bf0babbd3828c909604adf762c22a69de7224e,https://review.opendev.org/c/openstack/nova/+/1008837,"log, logged, warning"
+nova,1008837,Instance lookup support for mid-cell-migration,nova/compute/api.py,3101,4,b73f0e3d_21d33220,6f0602d2_7c2f18ac,Dan Smith,"I think it's the same lie we tell if any cell is down, which is ""the last info we knew about the instance is X"".
+
+There's actually a benefit to the eventual consistency approach here, in that it does not add more databases and rabbits to what is required to actually complete the migration. If a cell is down from the perspective of the API due to a network problem, this arrangement ends up with the API returning the down-cell instance stub until it comes back up. But the source/dest cells continue to be able to complete the migration if they're actually up and able to talk to each other. If we were to require the API->(src,dest) path to be alive in order to complete the migration entirely, then the situation you describe would mean we fail to do accounting required to complete the migration, which is far worse than a bit of stale info from the API for some window.",2026-11-18 19:16:46.000000000,True,97da1e0fe93bd2b2dc46e95cf4473f3dd8373ce1,https://review.opendev.org/c/openstack/nova/+/1008837,info
+nova,1008837,Instance lookup support for mid-cell-migration,nova/compute/api.py,3071,5,6b5dfef5_0a39870a,dc73a25f_607670a8,Dan Smith,"> I start to hate distributed systems. :)
+
+Yes, well, I dunno what to say ;)
+
+> In the current logic here we don't have a single fact of ""migration completes"" We have to independent signals:
+> 1. the migration finished from the source perspective: i.e. source instance hard deleted
+> 2. the migration finished from the dest perspective: i.e the dest instance is unhidden.
+
+They're _separate_ signals and like anything they could get out of sync. However, they are two signals from the same event so they should be consistent, even if we read in the middle of them both being flipped and see them out of sync. We could definitely take an approach that we wait for them to be consistent (either in complete or revert) and don't do a mapping update until they are. Maybe that is a better approach to start? I was, of course, trying to avoid one of them being delayed from causing the instance to be stale, but that's just going to happen anyway, it's part of our eventual consistency mantra, and it's better than making a bad decision.
+
+> But 1 and 2 can happen in any order as far as I understand our architecture. Also 1 and 2 can be delayed significantly by a cell down, or compute service down scenario.
+
+I was also trying to avoid a down cell causing us to not accept that a migration had completed because the source went down right after. However, maybe the best plan is to roll down cells into this as well. So basically we make the logic:
+
+```
+if both cells agree on completion:
+  complete
+elif both cells agree on revert:
+  revert
+else:
+  no decision (stick with old)
+```
+If _either_ cell is down, we can't know its decision, so that hits the else case.
+
+Later we can try to make this more responsive, perhaps by looping in placement, the migration object(s) etc. But for now, stick to the conservative decision making.
+
+When we first had cells, we said ""cells don't go down"" and only later did we even try to make it tolerate cells that were down. The suggestion above would be similar (except we still tolerate cells being down, just not while making that critical decision, and we handle it gracefully).",2026-11-20 14:54:57.000000000,True,566e4cdf2fd2fcc82422e1dcac2f1071c51e050f,https://review.opendev.org/c/openstack/nova/+/1008837,critical
+nova,1008837,Instance lookup support for mid-cell-migration,nova/compute/api.py,3075,6,1ab68151_0c285d20,,Balazs Gibizer,"This is a fair warning to monitor for as it signals some inconsistency between the DBs. AFAAK (as far as AI knows :D, pronounce like a longer ""a duck"") our db *archive* code removes the InstanceMapping from the API DB when moves the instance records to the shadow tables in the cell DB.",2026-11-24 14:48:15.000000000,False,27b970cdfc7e452d8c48c79cba2350a8b008baba,https://review.opendev.org/c/openstack/nova/+/1008837,warning
+nova,1008837,Instance lookup support for mid-cell-migration,nova/compute/api.py,3106,6,1d9a9a7f_8bee737e,7dc1be72_2b0f235f,Balazs Gibizer,"this has tentacles :) I guess we allow 500 through as I saw that happening. (or we converting 500 to a new 500 by that decorator?) I think we should allow all 5xx through the same way. It does not make sense to convert a 503 to an 500, that means we are loosing data. For an unexpected exception it make sense to ask for a bug report. But for this 503 is temporary, and the clients can handle them transparently. I guess the httpd (or any wsgi capable server) we put in front of the API already emits 503 in some cases. So this is not a net new code to handle by the client.
+
+//later 
+
+yepp we already emit 503 from the RHOSO installer when the last nova-api pod dies.
+
+```
+HttpException: 503: Server Error for url: https://nova-public-openstack.apps-crc.testing/v2.1/servers/detail?deleted=False, body {: font-family: ""Helvetica Neue"", Helvetica, Arial, sans-serif;: line-height: 1.66666667;: font-size: 16px;: color: #333;: background-color: #fff;: margin: 2em 1em;: }: h1 {: font-size: 28px;: font-weight: 400;: p {: margin: 0 0 10px;: .alert.alert-info {: background-color: #F0F0F0;: margin-top: 30px;: padding: 30px;: .alert p {: padding-left: 35px;: ul {: padding-left: 51px;: position: relative;: li {: font-size: 14px;: margin-bottom: 1em;: p.info {: font-size: 20px;: p.info:before, p.info:after {: content: """";: left: 0;: position: absolute;: top: 0;: p.info:before {: background: #0066CC;: border-radius: 16px;: color: #fff;: content: ""i"";: font: bold 16px/24px serif;: height: 24px;: left: 0px;: text-align: center;: top: 4px;: width: 24px;: @media (min-width: 768px) {: margin: 6em;: Application is not available: The application is currently not serving requests at this endpoint. It may not have been started or is still starting.: Possible reasons you are seeing this page:: The host doesn't exist.: Make sure the hostname was typed correctly and that a route matching this hostname exists.: The host exists, but doesn't have a matching path.: Check if the URL path was typed correctly and that the route was created using the desired path.: Route and path matches, but all pods are down.: Make sure that the resources exposed by this route (pods, services, deployment configs, etc) have at least one pod running.
+```
+
+So I think it is OK to transparently allow through any 503 by the decorator.",2026-12-01 12:22:14.000000000,True,27b970cdfc7e452d8c48c79cba2350a8b008baba,https://review.opendev.org/c/openstack/nova/+/1008837,info
+nova,1019125,libvirt: Stop the event threads in Host.cleanup(),/PATCHSET_LEVEL,,1,175ce724_f52b2056,b87827e8_fd372397,Elod Illes,"ACK, thanks for the info Ghanshyam. Otherwise, clean cherry pick from master branch, where the patch has merged. LGTM.",2026-12-08 18:00:50.000000000,False,4a20c6a7aab39d3d4d61379e96914d66e6dc5a88,https://review.opendev.org/c/openstack/nova/+/1019125,info
+nova,1009164,Start the manager graceful shutdown once the RPC server drained,nova/manager.py,299,2,a78952ba_8eb21acf,,Ghanshyam Maan,"I will say let's not log here because:
+1. Graceful shutdown is initiated well before and rpcserver.wait() already started finishing the in-progress tasks so saying ""Graceful shutdown initiated"" can be confusing here.
+2. we can achieve the first log of in-progress tasks here if we move L316 logs before L314 (self._in_progress_task_cond.wait).
+
+That way we will be able to log them at start and at regular interval.",2026-10-09 17:51:19.000000000,True,f17e39967e72e18e2f5369f1a06d7cb28c17b807,https://review.opendev.org/c/openstack/nova/+/1009164,"log, logs"
+nova,1009164,Start the manager graceful shutdown once the RPC server drained,nova/manager.py,293,4,668d7661_7bf9c9b8,,Ghanshyam Maan,For reviewers: This file change only improves the warnings part so that we get a better warning message because this bug fix move the _wait_for_in_progress_tasks() after rpcserver.wait() (which also waits for the in-progress tasks to complete.),2026-11-11 01:16:21.000000000,False,2de01c65885b870193abc1d5e4fc647479b8b8f8,https://review.opendev.org/c/openstack/nova/+/1009164,warning
+nova,1009164,Start the manager graceful shutdown once the RPC server drained,nova/service.py,472,1,a3a555af_4f7d61ae,,Ghanshyam Maan,"let's move this after rpcserver.wait(). so that we will be able to properly wait and log the remaining in-progress tasks continuously.
+
+all tasks are tracked in the the _record_task_start() and _record_task_end() log for any task is completed or failed. At the end _run_manager_graceful_shutdown() will log the summary of total completed and failed tasks. So tracking and logging of tasks are good even we move it after rpcserver.wait(). Only one case we can improve:
+
+in _wait_for_in_progress_tasks() we can summarize the log when manager does not find any in-progress tasks (means rpcserver.wait() finish them before manager _wait_for_in_progress_tasks)
+
+_wait_for_in_progress_tasks() can be like:
+
+    def _wait_for_in_progress_tasks(self, timeout):
+        """"""Wait for all in-progress tasks to complete.
+
+        Wait until all tasks are finished or timeout.
+
+        :param timeout: Maximum number of seconds to wait.
+        """"""
+        log_interval = 10
+        deadline = time.monotonic() + timeout
+
+        with self._in_progress_task_cond:
+            while self._in_progress_tasks:
+                remaining_time = deadline - time.monotonic()
+                if remaining_time <= 0:
+                    LOG.warning(
+                        'Graceful shutdown timed out with %d tasks still '
+                        'in progress: %s (completed tasks: %d, failed '
+                        'tasks: %d%s)',
+                        len(self._in_progress_tasks),
+                        self._summarize_in_progress_tasks(),
+                        self._completed_task_count, len(self._failed_tasks),
+                        ': %s' % self._summarize_failed_tasks()
+                        if self._failed_tasks else '')
+                    return
+                self._in_progress_task_cond.wait(
+                    timeout=min(remaining_time, log_interval))
+                if self._in_progress_tasks:
+                    LOG.info(
+                        'Graceful shutdown still waiting for %d in progress '
+                        'tasks: %s',
+                        len(self._in_progress_tasks),
+                        self._summarize_in_progress_tasks())
+
+        LOG.info(
+            'Graceful shutdown: all in-progress tasks finished. '
+            'Number of completed tasks: %d, failed tasks: %d%s',
+            self._completed_task_count, len(self._failed_tasks),
+            ': %s' % self._summarize_failed_tasks()
+            if self._failed_tasks else '')",2026-10-09 03:09:16.000000000,True,9a02d39edd99a72e7909662dacacc1be137bac42,https://review.opendev.org/c/openstack/nova/+/1009164,"log, log.info, log.warning, logging"
+nova,1009164,Start the manager graceful shutdown once the RPC server drained,nova/service.py,459,5,478e4e5b_562ca4c9,4b084127_5cf92de3,Ghanshyam Maan,"Yeah, it's a matter of where we wait, and if something is stuck, we will anyway time out from graceful_shutdown_timeout.
+
+> before we even start the process of doing a graceful shutdown
+
+This RPC wait is also kind of part of graceful shutdown, because:
+- We have stopped the rpc server so no new requests will be in RPC
+- Before rpc.wait, we signal the manager about shutdown (L448 self.manager.set_shutdown_in_progress())
+- Based on that signal, even in rpc.wait(), we will track and log the tasks[1] so that we know what is going on/stuck during rpc.wait().
+- Once rpc drains all the consumed messages to the manager, then _run_manager_graceful_shutdown() will continue the tracking, logging, and wait for remaining tasks. That is why we adjusted some of the logging in this fix. 
+
+ 
+[1] https://github.com/openstack/nova/blob/ccb51d6f2ef740d092f75dda6d44812d2c5d2b9c/nova/manager.py#L214",2026-11-14 00:57:31.000000000,True,2229027546686ffca2a3fd8db8ece51fb169fc9a,https://review.opendev.org/c/openstack/nova/+/1009164,"log, logging"
+nova,1017562,Remove unnecessary column selectors,gate/post_test_hook.sh,304,1,824e5435_9358733e,,melanie witt,"I don't understand how the column selectors were incorrect ... the gate failure looked like this for example [1]:
+
+```
+++ openstack --os-cloud devstack quota show --compute -f value -c Resource -c Limit
+No recognized column names in ['Resource', 'Limit']. Recognized columns are ['cores', 'instances', 'ram', 'fixed_ips', 'floating_ips', 'networks', 'security_group_rules', 'security_groups', 'injected-file-size', 'injected-path-size', 'injected-files', 'key-pairs', 'properties', 'server-group-members', 'server-groups'].
+```
+
+The ""recognized columns"" are all row values instead of column names, so the real column names Resource and Limit are not recognized.
+
+The version installed in that run looks to be 10.6.0 [2]:
+
+```
+Successfully installed python-manilaclient-6.4.0 python-openstackclient-10.6.0
+```
+
+[1] https://zuul.opendev.org/t/openstack/build/0e4da2a5dbbd418c91226db3c00f2d8e
+[2] https://zuul.opendev.org/t/openstack/build/0e4da2a5dbbd418c91226db3c00f2d8e/log/job-output.txt#20518",2026-11-30 16:32:13.000000000,True,d471daf86930a5d9f046e7d128a7ac3f745d8407,https://review.opendev.org/c/openstack/nova/+/1017562,log
+nova,996822,Fix PCI cleanup when a move claim is aborted,nova/compute/claims.py,66,2,429fc77e_8462bec3,,Ghanshyam Maan,"Honestly, I almost spent 3-4 hrs understanding how claims work for PCI devices and other resources, but I couldn't figure out why we need to create a copy of the instance here, which has created bugs (at least two, now one). 
+
+- I checked the discussion on https://review.opendev.org/c/openstack/nova/+/926407/5/nova/compute/claims.py change but could not find answers
+
+- I tried to trace the code and initially thought we might have added it because we want to use the instance cope in _claim_test() instead of testing on 'instance' which is being changed over th time but _claim_test() is a sync operation in this __init__ only so no difference between original instance vs copy of it.
+
+
+I feel we should just remove the copy of the instance and see if anything fails or creates the issue? Because after this change, self.instance is only used in  two places: 
+
+1. logging
+2. _test_live_migration_page_size() which is run as part of self._claim_test() in this method as sync call so no differnece of original instance and its copy.
+
+Basically:
+
+1. either we can remove the copy in this fix as it is hardly used anywhere it matters 
+2. fix the abort only and keep copy in case we are not sure if removing the copy can cause any issue?
+
+I just started learning about pci devices so not an expert, maybe we can get @gibizer@gmail.com opinion on this.
+
+if we want to go with 2nd option then I am +2 on this fix, till then -1 for visibility",2026-11-16 19:51:25.000000000,True,bc58c7a6ac17f1ea84f0b2f0b6eaa6235fc69cd6,https://review.opendev.org/c/openstack/nova/+/996822,logging
+nova,996822,Fix PCI cleanup when a move claim is aborted,nova/compute/claims.py,85,2,30095912_5a8f8003,,Ghanshyam Maan,"this might have left when we fixed this abort(), can you fix this logging also to use self.instance_ref",2026-11-16 19:51:25.000000000,True,bc58c7a6ac17f1ea84f0b2f0b6eaa6235fc69cd6,https://review.opendev.org/c/openstack/nova/+/996822,logging
+nova,518022,live-mig: keep disk device address same,nova/tests/unit/virt/libvirt/test_migration.py,310,3,3f4b6375_8f9c48c0,,Jay Pipes,"Test failure here:
+
+ Traceback (most recent call last):
+  File ""nova/tests/unit/virt/libvirt/test_migration.py"", line 307, in test_update_volume_xml
+    doc = etree.fromstring(xml)
+  File ""src/lxml/etree.pyx"", line 3230, in lxml.etree.fromstring (src/lxml/etree.c:81055)
+  File ""src/lxml/parser.pxi"", line 1871, in lxml.etree._parseMemoryDocument (src/lxml/etree.c:121235)
+  File ""src/lxml/parser.pxi"", line 1759, in lxml.etree._parseDoc (src/lxml/etree.c:119911)
+  File ""src/lxml/parser.pxi"", line 1125, in lxml.etree._BaseParser._parseDoc (src/lxml/etree.c:114158)
+  File ""src/lxml/parser.pxi"", line 598, in lxml.etree._ParserContext._handleParseResultDoc (src/lxml/etree.c:107723)
+  File ""src/lxml/parser.pxi"", line 709, in lxml.etree._handleParseResult (src/lxml/etree.c:109432)
+  File ""src/lxml/parser.pxi"", line 638, in lxml.etree._raiseParseError (src/lxml/etree.c:108286)
+  File ""<string>"", line 18
+lxml.etree.XMLSyntaxError: Opening and ending tag mismatch: disk line 3 and devices, line 18, column 13",2017-11-08 00:40:53.000000000,False,3c0ccc96d4a915de7bfd034e6dc77817a36e2036,https://review.opendev.org/c/openstack/nova/+/518022,traceback
+nova,518022,live-mig: keep disk device address same,nova/tests/unit/virt/libvirt/test_migration.py,305,7,ff82abbf_0c4b4684,,melanie witt,"I think you need to add here, something like:
+
+ conf.device_addr = vconfig.LibvirtConfigGuestDeviceAddressDrive()
+ conf.device_addr.controller = 0
+
+to mimic what's happening in the real get_volume_config driver function with resetting the address info.
+
+This will make it so that the test will fail without your fix and pass with your fix.",2017-11-21 22:51:13.000000000,False,e4508cbbffd12cf3874c02f995f96f0f4f54a1e3,https://review.opendev.org/c/openstack/nova/+/518022,info
+nova,977300,"libvirt: partial revert, Quobyte driver supported again",/PATCHSET_LEVEL,,2,729dd415_d5126aef,,Takashi Kajinami,Quobyte CI might need to be fixed so that we can review its logs. but it may not be a strict requirement as long as it reports its final result.,2026-11-23 14:46:06.000000000,False,ba64767524fdce7b7c1d5de7788fc6658502b5d4,https://review.opendev.org/c/openstack/nova/+/977300,logs
+nova,977300,"libvirt: partial revert, Quobyte driver supported again",/PATCHSET_LEVEL,,2,ce855d41_b1bdad98,,sean mooney,"this looks reasonabel but a request for the future
+
+https://oscilogs.quobyte.com/logs/Ie53cf8165af8e5caff7337dbe1f2f17f6493eccf/opt/stack/tempest/result-files/results.html
+
+you are not runing any move opertion tests in that ci
+
+i woudl have expected to see service live and cold migrations
+shelve and unshelve with attached voluems and other fetature like 2 vm booted with a multi attach volume.
+
+also rebuilding boot form volume guests?
+
+some of those feature may not be suprpoted with this driver so ignore that if they are not.
+
+you do have basic tests but it would be nice to expand the coverage but that should not be a blocker to proceed with this",2026-11-23 16:33:23.000000000,False,ba64767524fdce7b7c1d5de7788fc6658502b5d4,https://review.opendev.org/c/openstack/nova/+/977300,logs
+nova,977300,"libvirt: partial revert, Quobyte driver supported again",/PATCHSET_LEVEL,,2,8bf32b9d_5d602398,74a8c4c6_7cf22611,Takashi Kajinami,"Ah, thanks. I can view the log files of the latest CI run.",2026-11-23 15:57:35.000000000,False,ba64767524fdce7b7c1d5de7788fc6658502b5d4,https://review.opendev.org/c/openstack/nova/+/977300,log
+nova,1006003,Fix PCI allocation leak on failed cold migration,nova/compute/manager.py,6352,2,04e3e948_f9a0d994,,Kamil Sambor,"Shouldn't we wrap this in a try/except block and log the error from compute_rpcapi, rather than mixing two different potential exceptions?""",2026-09-17 11:45:36.000000000,True,9cf2255eb1fcb787a84045445fb41479d4edec0a,https://review.opendev.org/c/openstack/nova/+/1006003,log
