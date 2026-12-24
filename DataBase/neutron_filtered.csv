@@ -1,0 +1,688 @@
+﻿Project,ChangeID,Subject,FilePath,Line,PatchSet,CommentID,ReplyTo,Author,Message,Date,Unresolved,CommitID,ReviewURL,MatchedKeywords
+neutron,1019720,ovn: schedule gateway HCGs from the highest priority,neutron/plugins/ml2/drivers/ovn/mech_driver/ovsdb/maintenance.py,2026,2,0a6083f4_17b908c4,,Brian Haley,"There should be a LOG.debug() here stating there was nothing to update since there will be a message printed when it starts, above methods do this.",2026-12-15 00:56:12.000000000,True,10138e0d89ef10a36212743e40c67109f26df4b8,https://review.opendev.org/c/openstack/neutron/+/1019720,log.debug
+neutron,1020445,Attach a log handler in DelayedStringRenderer,neutron/tests/unit/common/test_utils.py,369,1,f3b1d283_1fde15fa,,Rodolfo Alonso,"nit: A fresh logging.Handler has level NOTSET (0), which already accepts DEBUG",2026-12-14 12:13:28.000000000,True,ff54811a9c7cb070e71100a2c7cc1cca4c7fd991,https://review.opendev.org/c/openstack/neutron/+/1020445,"debug, logging.handler"
+neutron,1018924,l3: expose gateway removal intent to precommit callbacks,neutron/db/l3_gwmode_db.py,65,1,1f0bcfeb_20384be5,,Brian Haley,"nit: (info or {}).get('network_id') is a bit simpler, up to you",2026-12-05 02:23:53.000000000,True,9d2b84358c32cf8cecb3013e44bbce31b9ca6d92,https://review.opendev.org/c/openstack/neutron/+/1018924,info
+neutron,1018584,Configure the mappers before reading Port backrefs,neutron/db/db_base_plugin_v2.py,167,3,7776209f_574a175d,,Brian Haley,"So the commit message mentioned this returns immediately on the second call. I found info on it over in sqlalchemy [0] and the code at [1] confirms _new_mappers does trigger a quick return.
+
+[0] https://dokk.org/documentation/sqlalchemy/rel_1_4_50/orm/mapping_api/#sqlalchemy.orm.registry.configure
+[1] https://github.com/sqlalchemy/sqlalchemy/blob/main/lib/sqlalchemy/orm/decl_api.py",2026-12-02 17:45:06.000000000,True,b1ab81ebd8e4a53347fb620e914f1619c0e472ae,https://review.opendev.org/c/openstack/neutron/+/1018584,info
+neutron,861169,Restrict port device_id and device_owner to admin and service roles,neutron/conf/policies/port.py,86,22,b3d5702c_47cbfdd9,ad7e9b74_011c9251,Pierre Libeau,"We intentionally use only ADMIN_OR_SERVICE (without PROJECT_MEMBER) because allowing project members to set device_id is the security issue this patch addresses [1]. The device_id ties a port to a specific VM instance.
+
+If regular users could set this, they could potentially hijack ports belonging to other VMs. Users who need to create ports for their VMs should use Nova, which will set device_id using its service token.
+
+I have found also the history of the discussion [2] and related to the explanation of sean in the bug report [3], I think we need more restriction about the port creation with device_id but maybe I forgot something in my test.
+
+[1] https://bugs.launchpad.net/neutron/+bug/1986969
+[2] https://meetings.opendev.org/meetings/neutron_drivers/2022/neutron_drivers.2022-08-26-14.00.log.html#l-149
+[3] https://bugs.launchpad.net/neutron/+bug/1986969/comments/10",2026-02-03 16:37:22.000000000,True,2f195948f18b241cc956e6560f23f3d3cce9a2fc,https://review.opendev.org/c/openstack/neutron/+/861169,log.html
+neutron,1012391,Allow Router AZ Hints updates,neutron/services/ovn_l3/service_providers/ovn.py,142,8,688cc3ca_f91ade03,,Slawek Kaplonski,"issue spotted by AI and I think it is valid:
+
+-----
+""original"" is the full router dict, so it always contains availability_zone_hints. Before this patch the hints were ignored on update. Now, whenever any router update fails in OVN, even just a rename, the rollback request contains availability_zone_hints and triggers both:
+
+   * _process_az_request → validate_availability_zones, which returns 404 if the router's AZ no longer exists (for example, all az0 chassis were removed);
+   * _validate_router_az_update → 409 if the router's current AZ has no candidate chassis right now.
+
+The RFE scenario is exactly the one where this bites: az0 is under maintenance and its gateway chassis are down. If the rollback raises:
+excutils.save_and_reraise_exception logs the original error and raises the new one;
+AFTER_UPDATE isn't cancellable (see neutron_lib/callbacks/events.py:is_cancellable_event and manager.py:_notify_loop), so it is only logged;
+the rollback silently doesn't happen. The DB keeps the new values while OVN doesn't have them, until the background maintenance task catches up.
+
+To be fair, rolling the hints back is actually better in the AZ-update race (the DB really does go back to the old hints). The problem is only the extra checks failing during the rollback.
+
+---------",2026-11-27 10:07:12.000000000,True,96716957f4ddd8ff45424e37a8cfb5c0a9f1b682,https://review.opendev.org/c/openstack/neutron/+/1012391,"logged, logs"
+neutron,1017162,[OVN] Support non-UUID chassis names for controller agents,neutron/common/ovn/utils.py,932,1,c8b6b538_b7aba63f,4a77b776_083400fb,Michal Nasiadka,"Thanks Terry, agreed on all points. A few notes:
+
+This patch doesn't push anyone towards name == hostname. It just stops Neutron failing on something OVN allows, since the OVN docs say system-id can be any string. Kolla-Ansible has set system-id to the hostname for a long time. Switching to UUIDs isn't something we can do only for new deployments: it would have to be an upgrade task that migrates every existing deployment, and changing the Chassis name of a running node isn't simple, because HA_Chassis and gateway scheduling all reference it.
+If Neutron's position is that non-UUID Chassis names aren't supported, Neutron should say so explicitly in the docs, a sanity check or a startup warning. Today deployers and tools have no way to know.
+
+The derived agent ID depends only on the Chassis name, never on Chassis.hostname. It's as stable and unique as the name, and UUID names keep exactly the same agent ID as before.
+
+On the duplicate hostname case: agreed, that's a separate issue this patch doesn't change. I think it should be fixed together with the cases above. Treat the agent ID (from the Chassis name) as the identity, and reconcile on (agent_type, host) around it:
+- If the host changed, update the existing row.
+- If a dead agent with another ID holds the same (type, host), replace it.
+- If a live one holds it, log a clear error instead of retrying forever.
+
+I have opened a new bug for that (https://bugs.launchpad.net/neutron/+bug/2176172)",2026-11-26 10:09:34.000000000,True,ec5c203668d78206afba1c66ef60e66c32121f9f,https://review.opendev.org/c/openstack/neutron/+/1017162,"log, warning"
+neutron,1016213,[CI] Switch to latest OVS/OVN LTS branches,/PATCHSET_LEVEL,,1,d4d52dd4_a1890af2,f490fb76_07a8455f,Rodolfo Alonso,"Logs:
+* https://zuul.opendev.org/t/openstack/build/c7b3502374a54a91a660fc1a5f30eff8/logs
+* https://zuul.opendev.org/t/openstack/build/e28034c302d9429383b52ed43318482e/logs",2026-11-19 08:23:36.000000000,False,55db36cffdc8a232107dfdab201f70e400ea533e,https://review.opendev.org/c/openstack/neutron/+/1016213,logs
+neutron,989565,ovn: Demote the highest priority chassis after a failover,/PATCHSET_LEVEL,,4,7ca384cb_39c774dc,dd338f2b_72720ba5,Terry Wilson,"To me this still feels like trying to solve the problem at the wrong layer. I just don't trust PB.chassis as the signal that there has been a failover that we should react to. Also, due to the very asynchronous nature of OVS/OVN/OVSDB, I think we could run into problems like ""we can't be sure we can update the priorities in the db before the chassis comes back up"". So in that case, we'd actually cause more churn by demoting the Chassis after it came back, which I think might then read as another failover (I haven't traced that, just seems possible)
+
+On the 'alive' checking, the fact that agent_down_time=75 by default, and often on large clusters might be set to (insanely) high values, due to just how poorly using NB_Global.nb_cfg is, especially with ovn-monitor-all=True, makes me think its something we can really reliably use--especially for the worst-case scenario: a highest-priority chassis that gets marked down/up very frequently and causes a lot of bouncing.
+
+I also get that there isn't an OVN solution yet, and waiting on one is also not great. So, maybe a disabled-by-default option for people who really need it right now makes sense. 
+
+This feels like one in a long line of things where it'd be really nice if we had some kind of real RPC from the ovn agent. OVN agent has access to the local OVS, so it can read BFD. It could communicate that info back. (We could technically do that today by writing to Chassis_Private.external_ids, but please don't do that--neutron subscribing to that on every worker is a cancer I'm trying to cure.)
+
+If we didn't want to use ""real rpc"" to avoid dependencies, technically ovsdb-server can host multiple DBs at once and you can define your own schema...we could have an ovn-agent-monitor process that ran in one place on the controlplane and didn't affect northd/ovn-controller/normal neutron workers. I'm not necessarily suggesting this as wise, just something I recently thought of. Anyway, maybe OVN agent RPC of some kind is something that should be a PTG discussion.",2026-10-02 22:49:16.000000000,True,f25ae40710a9c708e0e7d7d76b92fdec37b5d2e0,https://review.opendev.org/c/openstack/neutron/+/989565,info
+neutron,989565,ovn: Demote the highest priority chassis after a failover,neutron/plugins/ml2/drivers/ovn/mech_driver/ovsdb/ovsdb_monitor.py,590,5,cc6480ad_d01a7d7e,,Rodolfo Alonso,"This is a log line, we should format it not as code. This should be `new chassis`. I would always add the previous chassis `old chassis`, retrieving the name before (if present).",2026-10-19 13:48:19.000000000,True,04977366cf97cf1a4aa1a28de930b23666eb5bf7,https://review.opendev.org/c/openstack/neutron/+/989565,log
+neutron,989565,ovn: Demote the highest priority chassis after a failover,neutron/plugins/ml2/drivers/ovn/mech_driver/ovsdb/ovsdb_monitor.py,602,5,9740b9ad_2e1e9b0c,,Rodolfo Alonso,Why a warning? Deleting a chassis is a normal procedure that will remove it from the HA_Chassis_Group. This should be just a debug message.,2026-10-19 13:48:19.000000000,True,04977366cf97cf1a4aa1a28de930b23666eb5bf7,https://review.opendev.org/c/openstack/neutron/+/989565,"debug, warning"
+neutron,989565,ovn: Demote the highest priority chassis after a failover,neutron/services/ovn_l3/plugin.py,364,4,5925d7e4_9dfc7c74,,Brian Haley,"nit: if you have to respin, could un-indent all the code below as you did above:
+
+if not gw_chassis:
+    LOG.debug(""BFD failover: LRP %s has no gateway_chassis entries, ""
+              ""skipping"", lrp_name)
+    return",2026-07-16 16:17:31.000000000,True,f25ae40710a9c708e0e7d7d76b92fdec37b5d2e0,https://review.opendev.org/c/openstack/neutron/+/989565,log.debug
+neutron,989565,ovn: Demote the highest priority chassis after a failover,neutron/services/ovn_l3/plugin.py,408,5,219e712b_3ce146c5,,Rodolfo Alonso,"If that happens, this is because the chassis removal event removed this HA_Chassis from the HA_Chassis_Group. There is no need to debug anything here.",2026-10-19 13:48:19.000000000,True,04977366cf97cf1a4aa1a28de930b23666eb5bf7,https://review.opendev.org/c/openstack/neutron/+/989565,debug
+neutron,1014451,Fix missing logs in neutron-remove-duplicated-port-bindings,/PATCHSET_LEVEL,,1,17556043_3136b14d,,Lajos Katona,"thanks, the logging is ok now in my env with this patch",2026-11-06 09:53:55.000000000,False,a50d19ad0d290b8fdad35c44bdea90376c8d3eae,https://review.opendev.org/c/openstack/neutron/+/1014451,logging
+neutron,995638,ovn: Add ``hostname`` index to SB Chassis table,neutron/plugins/ml2/drivers/ovn/mech_driver/ovsdb/impl_idl_ovn.py,985,1,1aff64c6_a19acaaf,61c0f396_a0b68b30,Terry Wilson,"Some historical undocumented info:
+
+`autocreate_indices()` was basically the indexing equivalent of table's `register_all()`. I.e. ""This is probably inefficient and not what you want, but it'll get you up and going."" and I wanted there to be some visible benefit from indexing by default. Ultimately, I thought we'd get around to hand-crafting indexes to specifically what we needed.
+
+With that in mind, I never really expected `autocreate_indices()` to be the place where people added their own indexes. That would just be done by `start=False`and calling `create_index()`. But I also can see that if you don't already do `start=False` the fact that there is no other pre-start callback method to use and that I did not name it `_autocreate_indices()` means that I made this usage inevitable.
+
+What would be more in-line with what my original plan was would be overriding start_connection(), e.g.
+
+```
+def start_connection(self, connection):
+   self.create_index('Chassis', 'hostname')
+   super().start_connection(connection)
+```
+
+or a `pre_start()` or a c`reate_indexes()` where all indexes we cared about were defined, or whatever. But I'm interested in what other people think about this.",2026-09-17 14:57:08.000000000,False,f241d3cdc34aecb8cd546a142bbd163642ee1a31,https://review.opendev.org/c/openstack/neutron/+/995638,info
+neutron,1013647,[OVS] Retry ports skipped for an invalid ofport,neutron/plugins/ml2/drivers/openvswitch/agent/ovs_neutron_agent.py,2145,1,c2158556_72669587,,Lajos Katona,"I was thinking to add perhaps a line of log, but the one in l1986 is enough as I see (as in the commit message it was highlighted)",2026-11-09 12:35:57.000000000,False,e1e975939c0d9029b7881fe10b92e28465858abe,https://review.opendev.org/c/openstack/neutron/+/1013647,log
+neutron,1000174,[OVN] Do not create a duplicated Logical_Switch,neutron/plugins/ml2/drivers/ovn/mech_driver/ovsdb/commands.py,174,2,b0566ef0_9a87076e,6526ec23_7e29fd7d,Terry Wilson,"I agree that correctness-wise, we could always look up by name. But even with an indexed field, I like the O(1) dict lookup over the O(log n) indexed search.",2026-10-20 14:42:10.000000000,True,745d9da5895c5016f67ea37c71c9fb8c44af0e1b,https://review.opendev.org/c/openstack/neutron/+/1000174,log
+neutron,1011169,ovn: Restore floating IP port MAC when a load balancer FIP is removed,neutron/plugins/ml2/drivers/ovn/mech_driver/ovsdb/ovn_client.py,1241,1,3b504c26_b08907ae,4a6044aa_e98f4501,Amir Abbas,"Done. The key is always set when the NAT row is created, so I dropped the check and read it directly instead of raising the log level.",2026-10-20 11:28:04.000000000,True,b59b1cbfa86f2e50542524ef632236f5ad6353ef,https://review.opendev.org/c/openstack/neutron/+/1011169,log
+neutron,1006431,EvpnExecutor for EVPN provisioning,neutron/agent/ovn/extensions/evpn/fsm.py,102,13,fa716022_c0f2c8dd,,Jakub Libosvar,"No-action-need: Only a suggestion: we can do on L140
+
+```
+if not callback_name:
+    LOG.info(""Transitioning"")
+    return
+```
+and avoid extending the class with the `_noop` method and put either an empty string or None to the TRANSITIONS schema.",2026-10-08 23:14:59.000000000,True,90d71b4c5b9531b2f9d3de643f21251aa3bc9057,https://review.opendev.org/c/openstack/neutron/+/1006431,log.info
+neutron,1006431,EvpnExecutor for EVPN provisioning,neutron/agent/ovn/extensions/evpn/fsm.py,101,14,0b5c89bc_06b74a9b,,Jakub Libosvar,Wouldn't this essentially mean a bug in the code? We should never advance without the executor being instantiated. I think it's better to have a traceback with AttributeError in case we call to the executor than checking if the executor instance exists with an every single call.,2026-10-12 15:41:37.000000000,True,86dd9852a11ce7be810fabed06c3ebc7c8646873,https://review.opendev.org/c/openstack/neutron/+/1006431,traceback
+neutron,1010558,l3: Start keepalived without the BFD subsystem,/PATCHSET_LEVEL,,2,dafd9de5_7de5ade7,,Lajos Katona,"looks ok,
+What I am not sure if we need to add a sanity-check also to warn the user/operator?",2026-10-16 14:45:44.000000000,False,6c8b5d77fade4ab6db7b216342aeac313d89b856,https://review.opendev.org/c/openstack/neutron/+/1010558,warn
+neutron,1010078,Ignore already deleted segments when deleting a network,/PATCHSET_LEVEL,,1,f6a6438e_1e91f1d4,,Brian Haley,"Hi, thanks for the fix, does look valid. Can you open a bug with info on how it was found since it might be something we want to cherry-pick to previous releases. Then update the commit message with a closes-bug line. thanks",2026-10-13 03:09:27.000000000,False,66ae38e939017764e18d04602a7b0177569e5085,https://review.opendev.org/c/openstack/neutron/+/1010078,info
+neutron,1003851,Split frr evpn router delete into separate calls,neutron/tests/functional/agent/linux/evpn_router/frr/test_frr_driver.py,346,2,8b0cde86_7d6260f2,,Jakub Libosvar,"nit: perhaps we could have checked it's gone even after the first run to cover a case where it fails, we silently log warn but the second attempt succeeds. if there was a bug in the prod code and the command is not idempotent, this test would have passed.",2026-09-08 19:48:17.000000000,True,fa69b8037209c3f95dafd695f8c752d2371ee953,https://review.opendev.org/c/openstack/neutron/+/1003851,"log, warn"
+neutron,1006348,evpn: Schedule VRF hosting,neutron/services/evpn/plugin.py,168,4,acdc7c7c_03a73f5a,,Miro Tomaska,"Just asking, if I see this warning, what do I need to do? Set AZ hint on a router?",2026-09-22 20:52:23.000000000,True,46e1b76a21b2371a7578613cc1424b0797fdf514,https://review.opendev.org/c/openstack/neutron/+/1006348,warning
+neutron,985732,ml2: Stop binding when a mechanism driver reports failure,/PATCHSET_LEVEL,,2,c0f7ee20_42c6e751,,Lajos Katona,"as I see it makes sense to make it clear during the binding that a mech driver failed during the process, and make it visible during debug process.",2026-10-02 11:56:24.000000000,False,e1bb2e68067e4e9feb64bab65479ac3c2dc3236d,https://review.opendev.org/c/openstack/neutron/+/985732,debug
+neutron,985732,ml2: Stop binding when a mechanism driver reports failure,neutron/plugins/ml2/common/exceptions.py,45,1,2fc30b73_342bf511,95935f66_004a8568,Julia Kreger,"fair, and yay for claude not finding it. Anyhow, we have the port ID, but no real host to speak of there. I mean, we could go extract it from the binding info, but but its just immaterial to the actual issue since the easy to discover location of the data would be on the baremetal node's last_error field or node_history data, and not the logs.",2026-04-28 23:58:01.000000000,True,a17c5dd51079c0949e58cb1ab221f452100bfb6b,https://review.opendev.org/c/openstack/neutron/+/985732,"info, logs"
+neutron,985732,ml2: Stop binding when a mechanism driver reports failure,neutron/plugins/ml2/managers.py,961,1,104d877a_cfc058a4,5f6e5423_f010483e,Julia Kreger,"so then why not define an exception which aborts all the way instead of just returning false? I think the basic challenge here is that this is a recursive function as well. I think the only way then is to catch the exception in each method and then re-raise all the way back to the original bind_port.
+
+But even then, it feels a bit like perfection because the eventual port deletion should wipe everything out even if its in a partial state.
+
+I guess the thing that feels odd here is a hyper-focus on VM networking flows where at a higher level when on the baremetal side its still managed and eventually unwound. At least a mixed state does sort of make it more possible to debug if a driver raising an exception leaves things as they were to be actually investigated. At least with the ML2 drivers Ironic manages, we can log quite a bit and make it clear albeit only really discoverable via logs. At the end of the day, we just to hit the breaks so we can discover there is a problem when an exception gets raised internally.",2026-04-29 05:06:43.000000000,True,a17c5dd51079c0949e58cb1ab221f452100bfb6b,https://review.opendev.org/c/openstack/neutron/+/985732,"debug, log, logs"
+neutron,1007753,Add OpenTelemetry tracing middleware for Neutron,/PATCHSET_LEVEL,,1,269e773b_f5d7e4e5,,Lajos Katona,"recheck
+For the functional failure there are no logs....",2026-09-29 08:19:51.000000000,False,70743918098f656df3588c753308db943e65fdbf,https://review.opendev.org/c/openstack/neutron/+/1007753,logs
+neutron,1005817,svd: Make privileged SVD operations idempotent,neutron/privileged/agent/linux/svd.py,136,1,c106672a_c83a413d,,Rodolfo Alonso,"nit: this is weird for me. Instead I would check if the code is EEXIST, log and return; by default, raise the exception. Same for the other methods.",2026-09-16 06:22:45.000000000,True,db5e2cb291ad645d0f275cd795daec1b1655e99e,https://review.opendev.org/c/openstack/neutron/+/1005817,log
+neutron,1005817,svd: Make privileged SVD operations idempotent,neutron/privileged/agent/linux/svd.py,152,1,ef0e8924_fdaba1bf,,Rodolfo Alonso,"just a heads-up: these messages will be in the privsep log, not the Neutron API logs.",2026-09-16 06:22:45.000000000,True,db5e2cb291ad645d0f275cd795daec1b1655e99e,https://review.opendev.org/c/openstack/neutron/+/1005817,"log, logs"
+neutron,998787,ovn: Remove standalone OVN Metadata agent,/PATCHSET_LEVEL,,7,17b08f0a_3c797f78,,Slawek Kaplonski,"change is ok for me, especially now as we are in the beginning of the new cycle. But I also wonder if it could be maybe useful to add check and warning about that in the `upgrade-check` script.",2026-09-30 07:32:41.000000000,False,ca1eabf17478d0ab31ded796f26b2baa9cdd6c82,https://review.opendev.org/c/openstack/neutron/+/998787,warning
+neutron,1007488,evpn: Remove setting vxlan parent,neutron/agent/ovn/extensions/evpn/__init__.py,72,1,b915e393_6ee42902,4d781631_356c78f2,Jakub Libosvar,"Ah, I see. You're right but the vxlan_sys_4789 will still exist, it's created by OVS because OVN configures the vxlan interfaces on the br-int. We still need both `ovn-evpn-vxlan-local-ip` and `ovn-evpn-vxlan-ports` but that's for the ovn-controller.
+
+I don't think the agent extension should validate that as that is essentially an ovn-controller configuration. If the any of the required configurations is missing then it should be the ovn-controller that complains in its logs.
+
+This patch just simply removes setting the vxlan_sys_4789 as the parent of svd vxlan but the configuration still applies and is needed for OVN.",2026-09-25 20:00:07.000000000,True,b1d0a8a53c087b99083be081a27886c7d894602b,https://review.opendev.org/c/openstack/neutron/+/1007488,logs
+neutron,1007488,evpn: Remove setting vxlan parent,neutron/agent/ovn/extensions/evpn/__init__.py,72,1,414a4475_69863832,b915e393_6ee42902,Jakub Libosvar,"I just tried and ovn-controller indeed complains after I removed the configuration
+```
+2026-09-25T20:00:48.498Z|00447|evpn_binding|WARN|Couldn't find EVPN tunnel for 4789 destination port.
+2026-09-25T20:00:48.498Z|00448|evpn_fdb|WARN|Couldn't find EVPN binding for fe:6b:bb:04:6d:86 MAC address.
+```",2026-09-25 20:01:31.000000000,True,b1d0a8a53c087b99083be081a27886c7d894602b,https://review.opendev.org/c/openstack/neutron/+/1007488,warn
+neutron,1005518,qos: Handle missing port binding in resource request,/PATCHSET_LEVEL,,1,23df8837_e35c0adb,,Brian Haley,Should we wait to merge this in 2026.2 since the bug is marked Low? Until Hibiscus is shipped should probably limit to Critical changes.,2026-09-14 14:04:39.000000000,False,555cf3d0780c9658742db98a16da4c207b4c80ad,https://review.opendev.org/c/openstack/neutron/+/1005518,critical
+neutron,997550,bgp: Always assume just one provider switch,/PATCHSET_LEVEL,,1,1c8c609f_ac11f28b,,Jakub Libosvar,recheck - get fresh logs,2026-09-03 18:55:08.000000000,False,eb34ccb5aea7424318211d7ff7ef4adb83536785,https://review.opendev.org/c/openstack/neutron/+/997550,logs
+neutron,1005082,evpn: Use branch-26.03 OVN branch for the experimental job,/PATCHSET_LEVEL,,2,0ec1e28d_5e31c50e,,Jakub Libosvar,the evpn job test now passes: https://zuul.opendev.org/t/openstack/build/ee962c4c125043c2a764b9fa41785ebe/logs,2026-09-10 19:00:59.000000000,False,851a8157f8b75e370fba5036bab40d82b98ecf53,https://review.opendev.org/c/openstack/neutron/+/1005082,logs
+neutron,999158,ovn: Don't wipe network HA_Chassis_Group on empty Gateway_Chassis,neutron/tests/functional/services/ovn_l3/test_plugin.py,275,1,90f95389_8a12e516,0d8bb3ef_a8018a2c,Doug Goldstein,"So you're right those tests don't exist in master. In fact the behaviors aren't really tested in master at all. The change to the behaviors that I'm looking to backport are from I8bfcc2b77acb89b78b13563aa4ca9fe3f19cb076 and what I'm doing are adding tests. I started with having the LLM take my logs and troubleshooting and craft me some tests but then I couldn't reproduce the issue on master. So I switched to 2026.1, which is what I'm running. That led me to that change but its a larger change with other dependencies so I just took the change that mattered. So what I've done is made https://review.opendev.org/c/openstack/neutron/+/1000150 to bring the tests to master first and then we can re-consider this?",2026-08-07 20:17:50.000000000,True,ef09ac8ed8e14d9ccbf18c4db2602a0b62e7ea00,https://review.opendev.org/c/openstack/neutron/+/999158,logs
+neutron,1003225,pvlan: retry ``_initialize_pvlan_pg_drop`` when OVN NB is unavailable,neutron/services/pvlan/drivers/ovn/driver.py,54,2,ddbbedc3_84acdff0,febf9375_d17bb516,Rodolfo Alonso,"After the ``stop`` timeout is reached, ``reraise=False`` prevents the exception from being propagated. Instead, the ``retry_error_callback`` (``_log_pvlan_pg_drop_init_failure``) is called, which logs the error. The API worker then continues to start normally without the ``pvlan_pg_drop`` port group being created.
+
+This is intentional: if OVN NB is temporarily unavailable during the startup, the API worker wont crash but the ``pvlan_pg_drop`` PG won't be created. This is why we log an error.",2026-09-02 05:47:34.000000000,False,dc318c33e5e68ce0e6b61cc8e358336768644f9a,https://review.opendev.org/c/openstack/neutron/+/1003225,"log, logs"
+neutron,1000981,Add PVLAN support to ovn-db-sync,neutron/plugins/ml2/drivers/ovn/mech_driver/ovsdb/ovn_db_sync.py,59,11,a7cf0b8c_016babaa,795c9068_4f2dcfbe,Elvira García Ruiz,I had no idea that could be done! Is there any info I can look about this? Since it is already working here I would still commit this (if possible) just to have it available for users and then make a follow up patch where I make it modular as needed. Luckily it shouldn't be hard since the pvlan_sync is its own function,2026-08-31 14:48:33.000000000,True,19429611881affdd02bdd4a8e386d8f3c2c2aa6d,https://review.opendev.org/c/openstack/neutron/+/1000981,info
+neutron,998677,bgp: Configure OVN resources based on the leak_routes attribute,neutron/services/bgp/plugin.py,227,2,2d693646_3f381fe0,,Miro Tomaska,`_get_next_hop` can return `None`. Maybe you can guard it and log warning?,2026-08-04 20:33:32.000000000,True,6b1d90ef2a0222662018422f781ae544dcf3b8c2,https://review.opendev.org/c/openstack/neutron/+/998677,"log, warning"
+neutron,999198,Add EVPN db_sync support,neutron/services/evpn/db_sync.py,83,3,4f8ee2a8_7db775e9,,Jakub Libosvar,Do we want the warnings to be here? There is a warning message in the super() call,2026-07-31 19:49:22.000000000,True,a261f79c6685c592cf22e2e9d15d9d3a2fa1b1f0,https://review.opendev.org/c/openstack/neutron/+/999198,warning
+neutron,998220,bgp: Add DB interaction for leak_routes,neutron/services/bgp/plugin.py,146,4,a4cfa1f3_e28493c2,,Rodolfo Alonso,"Why not merging both?
+```
+if leak_routes:
+   self._validate_gateway_router_for_subnet(context, subnet_id)
+   self._validate_no_cidr_overlap(context, updated['cidr'])
+   bgp_objects.SubnetBGPLeakRoutes(
+           context, subnet_id=subnet_id).create()
+   LOG.info(""Subnet %s updated: leak_routes enabled"", subnet_id)
+else: ...
+```",2026-08-05 07:26:36.000000000,True,dab29c5b153a523ef2d9083b26529d7a9ba86d60,https://review.opendev.org/c/openstack/neutron/+/998220,log.info
+neutron,1002316,bgp: Use nested-virt for nodes,/PATCHSET_LEVEL,,2,fe29478b_75c1bff5,656005a0_0332725a,Jakub Libosvar,"Oh, now I remember. I already looked and I think the timeout is because of lot of waiting for IPs to become available. The env was broken and the leafs and spine logs were flooded with "" kernel: ip_tunnel_core: Dead loop on virtual device vxlan_sys_4789, fix it urgently!""
+
+it seems sometimes we create routing loops but haven't got to the bottom of this yet.",2026-08-26 15:22:22.000000000,False,c4f805535d7a8be89290fb430b842d1e304cb2cf,https://review.opendev.org/c/openstack/neutron/+/1002316,logs
+neutron,994417,DHCP: Clean HAProxy processes from ns during port_delete,neutron/agent/dhcp/agent.py,798,4,03781a8d_c9233f12,,Brian Haley,This call_driver() should also be under the 'if network' check since otherwise that code will log a message and return. Another call site I found does have them both under the 'if'.,2026-08-24 15:46:11.000000000,True,4fa498bba7ac141cbcb58b4c56fa5eb5da185bd4,https://review.opendev.org/c/openstack/neutron/+/994417,log
+neutron,998184,Manage PVLAN PGs in OVN after PVLAN plugin is enabled or disabled,neutron/plugins/ml2/drivers/ovn/mech_driver/ovsdb/maintenance.py,1437,8,606cf73d_a00ae0b8,aefd4bc5_a36dc08f,Elvira García Ruiz,"It is considered on the else (See the warning) I think in that case we should run OVN-db-sync script because there would be an inconsistency going on. I just did not write the  ""Run ovn-db-sync"" comment on the WARN in L1472 because I still don't have the pvlan support for that script, which is what I'm working on next.",2026-08-03 13:47:44.000000000,True,60dbe033bf8776d3ebac771887015fff21b8774f,https://review.opendev.org/c/openstack/neutron/+/998184,"warn, warning"
+neutron,1001221,netlink_lib: list_entries parse only known protocols,neutron/privileged/agent/linux/netlink_lib.py,293,1,380ea366_a3d067de,,Lajos Katona,nit: I would add a log.warning to make the Unsupported exception visible,2026-08-18 09:17:48.000000000,False,22ac5f1989e28e3a04b3d3d7519ee9bbcae8413d,https://review.opendev.org/c/openstack/neutron/+/1001221,log.warning
+neutron,998562,Allow shrinking a segment range to an allocated boundary,/PATCHSET_LEVEL,,1,afcb7954_67c6dad0,1b089947_a1a6948e,Lajos Katona,"to be more precise I am not fully sure that it is related by the logs.
+I checked also opensearch and by that result this failure is happening only on your patch ( https://opensearch.logs.openstack.org/_dashboards/app/data-explorer/discover/?security_tenant=global#?_g=(filters:!(),refreshInterval:(pause:!t,value:0),time:(from:now-30d,to:now))&_a=(discover:(columns:!(build_status,build_change),interval:auto,sort:!()),metadata:(indexPattern:'94869730-aea8-11ec-9e6a-83741af3fdcd',view:discover))&_q=(filters:!(),query:(language:kuery,query:'message:%22line%20141,%20in%20test_update_network_segment_range_failed_with_existing_range_impacted%22')) ), but I can't see now what is wrong with this tempest test in this case.",2026-07-28 08:34:49.000000000,False,45c3a6963ad04f13ee58528d77ff9e62678b299d,https://review.opendev.org/c/openstack/neutron/+/998562,logs
+neutron,999163,EVPN: Catch KeyError in OVS's EVPN config,neutron/agent/ovn/extensions/evpn/__init__.py,77,4,faf95883_5e8fc88e,,Rodolfo Alonso,"This could be in a single try/catch, printing the same message:
+`Must configure ovn-evpn-vxlan-ports and ovn-evpn-local-ip`
+
+We also use `raise SystemExit(1)` in the agents, instead of `os._exit(1)`
+
+```
+        try:
+
+            local_ip = ext_ids['ovn-evpn-local-ip']
+            vxlan_port = ext_ids['ovn-evpn-vxlan-ports']
+        except KeyError:
+            LOG.exception(""Must configure ovn-evpn-vxlan-ports and ""
+                          ""ovn-evpn-local-ip"")
+            raise SystemExit(1)",2026-07-30 07:00:35.000000000,True,d90cf55c726b533417e1762059105e4ed7cb9943,https://review.opendev.org/c/openstack/neutron/+/999163,log.exception
+neutron,999279,Re-set BGP bridges on Chassis_Private after ovn-controller restart,neutron/agent/ovn/extensions/bgp/events.py,381,1,954f3050_a0106c90,,Miro Tomaska,"If I understand correctly, this patch is mostly concerned about a simple ovn-controller restart but what about if ovn-controller was first stopped(for whatever reason) and then started sometimes later...
+During the stop period, the user would update bgp_bridges [here](https://opendev.org/openstack/neutron/src/branch/master/neutron/agent/ovn/extensions/bgp/events.py#L119) but, since Chassis_Private record does not exists at this point, it would just log some ""Row not found"" error. This is a nit, but maybe we could handle that more nicely in the `LocalOVSEvent.run`?
+
+Similar ""what if"", during this stop period, bridges were removed and then ovn-controller was started? I dont see opposite of [NewBgpBrigeEvent](https://opendev.org/openstack/neutron/src/branch/master/neutron/agent/ovn/extensions/bgp/events.py#L142), i.e. `DeleteBgpBridgeEvent`. That means that when the ovn-controller is started, your new `ChassisPrivateCreateEvent` will kick in, but it would write whatever is currently in memory `self.self.bgp_agent.bgp_bridges.keys()` which is stale because you dont have any Bridge removed event handler.",2026-07-31 01:35:23.000000000,True,3e1f88d5e14a3ea525712e12e7f29dd9ae7ae6d6,https://review.opendev.org/c/openstack/neutron/+/999279,log
+neutron,999279,Re-set BGP bridges on Chassis_Private after ovn-controller restart,neutron/agent/ovn/extensions/bgp/events.py,381,1,f33114a4_273a1a5c,bc856a01_08295cb5,Terry Wilson,The RowNotFound in LocalOVSEvent.run() would get caught and log the exception. Some error handling would probably be good.,2026-08-05 13:53:52.000000000,True,3e1f88d5e14a3ea525712e12e7f29dd9ae7ae6d6,https://review.opendev.org/c/openstack/neutron/+/999279,log
+neutron,995802,Make ``get_start_time()`` server-agnostic,neutron/common/wsgi_utils.py,18,2,6c10d0a4_5e4096df,,Zuul,"pep8: H306: imports not in alphabetical order (tempfile, oslo_log.log)",2026-07-02 16:14:25.000000000,False,bfaa6d49f216391145dddbed7036d08305f6af07,https://review.opendev.org/c/openstack/neutron/+/995802,log
+neutron,995802,Make ``get_start_time()`` server-agnostic,neutron/common/wsgi_utils.py,18,2,bddd2dc3_e831fe9d,,Zuul,pep8: I201 Missing newline between import groups. 'from oslo_log import log' is identified as Third Party and 'import tempfile' is identified as Stdlib.,2026-07-02 16:14:25.000000000,False,bfaa6d49f216391145dddbed7036d08305f6af07,https://review.opendev.org/c/openstack/neutron/+/995802,log
+neutron,999199,Replace FakeAgentAPI with real components in BGP event tests,/PATCHSET_LEVEL,,3,9726b143_df84c3f2,,Jakub Libosvar,recheck - last run failed but no logs available,2026-08-10 18:54:40.000000000,False,00691950304713b079f9f32d69607087e14d5b14,https://review.opendev.org/c/openstack/neutron/+/999199,logs
+neutron,977349,Fix OVN network log cross-project drop event attribution,neutron/common/ovn/acl.py,140,4,b7419535_8f922135,,Mohammed Naser,"The existing add_acls_for_drop_port_group function created the two drop ACLs (from-lport/to-lport) for neutron_pg_drop with hardcoded log=false and priority. Since the new per-SG drop ACLs need the exact same ACL structure but with different parameters (higher priority, log=true, a log resource name, severity, and meter), we extract the common logic into _add_acls_for_drop and have both callers use it.
+
+add_acls_for_log_drop_port_group is the new public function that creates per-SG drop ACLs. It’s called with the SG’s port group name (not neutron_pg_drop), the log resource name (so OVN stamps events with the right identifier), and the meter name (for rate limiting). The ACLs it creates have:
+- priority=1001 (higher than neutron_pg_drop’s 1000, so they match first)
+- log=true (so OVN generates log events for matched packets)
+- name=log_name (so the log event is attributed to the correct log resource)
+- severity=""info"" and meter=meter_name (for log classification and rate limiting)
+
+The match pattern (inport/outport == @pg_name && ip) scopes the ACL to only ports in that specific SG’s port group, which is what provides per-project isolation.",2026-02-26 19:54:32.000000000,False,8d0b459dbd6340401020188e782914b6c68958a0,https://review.opendev.org/c/openstack/neutron/+/977349,"info, log"
+neutron,977349,Fix OVN network log cross-project drop event attribution,neutron/common/ovn/constants.py,114,4,d43aae4e_97da65fc,,Mohammed Naser,"This is the core of the fix for LP#2110087. Previously, neutron_pg_drop used priority 1001 — the same level as per-SG allow rules. Since neutron_pg_drop is a global port group shared by ALL ports across ALL projects, enabling logging on its ACLs meant that drop events from every VM in every project got stamped with a single log resource name, regardless of which project created the log resource. This made drop log events completely unusable in multi-tenant environments.
+
+By splitting into three priority tiers:
+- 1002 (ACL_PRIORITY_ALLOW): per-SG allow rules — unchanged, these still take highest precedence
+- 1001 (ACL_PRIORITY_LOG_DROP): NEW per-SG drop ACLs created on each SG’s own port group with log=true and the correct log resource name
+- 1000 (ACL_PRIORITY_DROP): global neutron_pg_drop — demoted, always log=false, serves as a silent safety net
+
+OVN evaluates ACLs highest-priority-first. When a packet doesn’t match any allow rule at 1002, it hits the per-SG drop ACL at 1001 (if logging is enabled for that SG). This ACL has log=true with the correct log resource name, so the drop event is correctly attributed to the project that owns the SG. If no per-SG drop ACL exists (no logging configured), the packet falls through to the global neutron_pg_drop at 1000 which silently drops it — preserving the existing default-deny behavior without generating any log noise.",2026-02-26 19:54:32.000000000,False,8d0b459dbd6340401020188e782914b6c68958a0,https://review.opendev.org/c/openstack/neutron/+/977349,"log, logging"
+neutron,977349,Fix OVN network log cross-project drop event attribution,neutron/plugins/ml2/drivers/ovn/mech_driver/ovsdb/maintenance.py,1226,9,66ee0285_f65b703c,,Rodolfo Alonso,"1) Is unlikely that this happens. We always create de drop port PG. If that happens, we should log an error.
+2) If we are using lookup, better to use `default=None` and check if the value is None",2026-03-09 08:17:04.000000000,True,eab9f8ff00c4a970c749880a070acab931df69b1,https://review.opendev.org/c/openstack/neutron/+/977349,log
+neutron,977349,Fix OVN network log cross-project drop event attribution,neutron/services/logapi/drivers/ovn/driver.py,202,4,42dd4806_ca3e881a,,Mohammed Naser,"When a log resource is deleted and other log resources still exist for the same SG, _update_log_objs re-processes the remaining log objects to ensure their ACL log flags are correct. Previously it only called _set_acls_log (which toggles log flags on existing ACLs like the allow rules).
+
+The problem: when a DROP log resource is deleted, _remove_sg_drop_acls deletes the per-SG drop ACLs entirely. If another remaining log resource also needs DROP logging (e.g., an ALL event log), those per-SG drop ACLs need to be recreated with the remaining log resource’s name. Without this addition, deleting one DROP log would silently break drop logging for all other log resources on the same SG.
+
+The `if log_obj.enabled` guard ensures we only create drop ACLs for enabled log objects — disabled ones should not have active logging ACLs.",2026-02-26 19:54:32.000000000,False,8d0b459dbd6340401020188e782914b6c68958a0,https://review.opendev.org/c/openstack/neutron/+/977349,"log, logging"
+neutron,977349,Fix OVN network log cross-project drop event attribution,neutron/services/logapi/drivers/ovn/driver.py,239,4,34723da2_5e089410,,Mohammed Naser,"This is the root cause fix for LP#2110087. Previously, _pgs_from_log_obj had this logic for per-SG log resources:
+
+1. Look up neutron_pg_drop and add it to the port groups list (for DROP/ALL events)
+2. Then also look up the SG’s own port group and add it
+
+This meant that when _set_acls_log processed these port groups, it would enable logging on neutron_pg_drop’s ACLs — a global port group containing every port in the deployment. Every VM’s drop events would then get stamped with this one log resource’s name, regardless of which project the VM belonged to. A tenant enabling drop logging on their SG would see drops from every other tenant’s VMs in their logs.
+
+The fix is simple: when a resource_id or target_id is specified, only return the SG’s own port groups. Drop logging for these specific SGs is now handled by the new per-SG drop ACLs (_create_sg_drop_acls) at priority 1001, which are scoped to only that SG’s port group.
+
+The global neutron_pg_drop path is preserved only for the unscoped case (no resource_id, no target_id) — e.g., an admin requesting global drop logging without targeting any specific SG.",2026-02-26 19:54:32.000000000,False,8d0b459dbd6340401020188e782914b6c68958a0,https://review.opendev.org/c/openstack/neutron/+/977349,"log, logging, logs"
+neutron,977349,Fix OVN network log cross-project drop event attribution,neutron/services/logapi/drivers/ovn/driver.py,241,4,ef1912b6_6fcf8d26,,Mohammed Naser,"Extracted from the old _pgs_from_log_obj to avoid duplicating the resource_id vs target_id lookup logic. This method resolves a log object to its targeted SG port groups:
+- If resource_id is set: looks up that specific SG’s port group directly
+- If target_id is set: finds all SGs attached to that port, then looks up each SG’s port group
+
+It’s now used by three callers:
+1. _pgs_from_log_obj — to determine which port groups need their existing ACL log flags updated
+2. _create_sg_drop_acls — to know which port groups need new per-SG drop ACLs
+3. _remove_sg_drop_acls — to know which port groups need per-SG drop ACLs removed
+
+Previously this logic was inline in _pgs_from_log_obj and interleaved with the neutron_pg_drop lookup, making it harder to reuse.",2026-02-26 19:54:32.000000000,False,8d0b459dbd6340401020188e782914b6c68958a0,https://review.opendev.org/c/openstack/neutron/+/977349,log
+neutron,977349,Fix OVN network log cross-project drop event attribution,neutron/services/logapi/drivers/ovn/driver.py,268,4,a34e7180_94e02cc0,,Mohammed Naser,"These two methods manage the lifecycle of per-SG drop ACLs — the new mechanism for correct drop event attribution.
+
+_create_sg_drop_acls:
+- Only acts on DROP and ALL events (ACCEPT-only logs don’t need drop ACLs)
+- Resolves the log object to its SG port groups via _get_sg_port_groups
+- Creates two ACLs per SG port group (from-lport and to-lport) at priority 1001 with log=true
+- Uses may_exist=True so it’s idempotent (safe to call multiple times, e.g., from _update_log_objs)
+- The ACL match pattern (inport/outport == @pg_name && ip) scopes drops to only ports in that SG
+
+_remove_sg_drop_acls:
+- Deletes the per-SG drop ACLs when logging is disabled or the log resource is removed
+- Must specify both priority AND match together in pg_acl_del — this is an ovsdbapp requirement; passing priority with match=None raises TypeError (""Must specify priority and match together"")
+- The match string must exactly match what was used during creation",2026-02-26 19:54:32.000000000,False,8d0b459dbd6340401020188e782914b6c68958a0,https://review.opendev.org/c/openstack/neutron/+/977349,"log, logging, logs"
+neutron,977349,Fix OVN network log cross-project drop event attribution,neutron/services/logapi/drivers/ovn/driver.py,315,4,132b4a62_8410d3b0,,Mohammed Naser,"Each lifecycle method now manages per-SG drop ACLs alongside the existing ACL log flag updates:
+
+- create_log: After setting log flags on existing SG ACLs via _set_acls_log, also creates per-SG drop ACLs so drop events are logged with the correct resource name from the start.
+
+- update_log: When a log resource is enabled, creates per-SG drop ACLs. When disabled, removes them. This is done inside the same transaction as the log flag updates for atomicity.
+
+- delete_log (last log): Removes per-SG drop ACLs as part of full cleanup. This is in the ""no remaining log objects"" path where we also remove the meter.
+
+- delete_log (non-last log): Removes per-SG drop ACLs for the deleted log, then _update_log_objs recreates them for any remaining enabled log objects that need DROP logging. The two-step approach (remove then recreate) ensures the ACLs get the correct log resource name from the remaining log object.",2026-02-26 19:54:32.000000000,False,8d0b459dbd6340401020188e782914b6c68958a0,https://review.opendev.org/c/openstack/neutron/+/977349,"log, logged, logging"
+neutron,977349,Fix OVN network log cross-project drop event attribution,neutron/services/logapi/drivers/ovn/driver.py,180,5,50d7593c_72c57771,,Mohammed Naser,"New guard: prevents a log object from claiming ACLs that are irrelevant to its event type.
+
+Previously, a DROP event log would process all ACLs in the SG port group (including allow ACLs), set log=False on them, but also stamp name=log_name — effectively ""claiming"" them. A subsequent ALL or ACCEPT log would then see those allow ACLs as owned by a different log (name != its own) and skip them, leaving allow ACLs permanently unlogged.
+
+With this guard, unclaimed ACLs whose action doesn't match the log's actions_enabled set are skipped entirely. The allow ACLs remain unclaimed and available for a later ALL/ACCEPT log to pick up.
+
+Note: ACLs already claimed by this log (acl.name == log_name) are still processed — this is needed for the disable path where actions_enabled is empty but we still need to set log=False on our owned ACLs.",2026-02-26 21:30:29.000000000,False,39f434931b3efadebd4ad585b9068b722d7b12ca,https://review.opendev.org/c/openstack/neutron/+/977349,log
+neutron,977349,Fix OVN network log cross-project drop event attribution,neutron/services/logapi/drivers/ovn/driver.py,330,16,6ec86e60_7aebb021,,Rodolfo Alonso,"nit: both this method and `_get_logs_with_events` are not optimized.
+Right now, this code is iterating over:
+* drop_events = (log_const.DROP_EVENT, log_const.ALL_EVENT), inside `_get_logs_with_events`
+* resource_id = None, log_obj.resource_id
+
+It is possible to make a single query with:
+* event = [log_const.DROP_EVENT, log_const.ALL_EVEN]
+* filters = [None, log_obj.resource_id]
+
+If this query return any log that matches `log.id != log_obj.id` (current check), it can return True.",2026-05-07 09:00:01.000000000,True,339fc0bf37973431e21cdcc9fdcd84c4c4242ba1,https://review.opendev.org/c/openstack/neutron/+/977349,"log, log.id"
+neutron,977349,Fix OVN network log cross-project drop event attribution,neutron/services/logapi/drivers/ovn/driver.py,91,17,af120a6a_5abd7ff1,,Brian Haley,"Ok, so 'event' is basically another filter that will be used in the Log class get_objects() call - why didn't the caller just set that directly in **filters?",2026-06-18 20:51:28.000000000,True,1c8e934e67aba65dfd03ce59f7159fe0f59cec9e,https://review.opendev.org/c/openstack/neutron/+/977349,log
+neutron,977349,Fix OVN network log cross-project drop event attribution,neutron/tests/functional/services/logapi/drivers/ovn/test_driver.py,153,4,2eb9300b_bd4d988f,,Mohammed Naser,"The existing _check_acl_log_drop verified that neutron_pg_drop’s ACLs had the expected log state. With the new per-SG approach, when a log resource targets a specific SG, we no longer touch neutron_pg_drop — so checking its ACLs would not reflect the actual logging state.
+
+_check_sg_drop_acls is the new helper that looks at the SG’s own port group and filters for ACLs at ACL_PRIORITY_LOG_DROP (1001) with action=drop — these are the per-SG drop ACLs created by _create_sg_drop_acls. When is_enabled=True, it asserts they exist and have log=True. When is_enabled=False, it asserts any remaining drop ACLs have log=False (or that none exist at all — after deletion the ACLs are fully removed, not just disabled, so an empty list passes the check).
+
+The sg= parameter on _check_acl_log_drop provides a clean migration path: tests that use global logging (no specific SG) continue checking neutron_pg_drop as before, while per-SG tests now check the correct port group. All calls in _add_logs_then_remove, test_events_one_sg, and test_disable_logs now pass sg= since they target specific security groups.",2026-02-26 19:54:32.000000000,False,8d0b459dbd6340401020188e782914b6c68958a0,https://review.opendev.org/c/openstack/neutron/+/977349,"log, logging"
+neutron,977349,Fix OVN network log cross-project drop event attribution,neutron/tests/unit/services/logapi/drivers/ovn/test_driver.py,343,4,4e1eac43_d7de91b9,,Mohammed Naser,"This test was previously named test__pgs_from_log_obj_drop_with_resource_returns_pg_drop and verified the OLD (buggy) behavior: that _pgs_from_log_obj would return neutron_pg_drop when a resource_id was set with DROP event. It had to mock two lookup calls (one for neutron_pg_drop, one that raised RowNotFound for the SG PG).
+
+Renamed and updated to verify the NEW (correct) behavior: _pgs_from_log_obj returns only the SG’s own port group. The mock is simplified to a single lookup.return_value since neutron_pg_drop is no longer looked up in the per-SG path. This directly validates the root cause fix — per-SG DROP logging no longer touches the global shared port group.",2026-02-26 19:54:32.000000000,False,8d0b459dbd6340401020188e782914b6c68958a0,https://review.opendev.org/c/openstack/neutron/+/977349,logging
+neutron,994296,ovn: Wait for ovn-controller OpenFlow rules during live migration,neutron/plugins/ml2/drivers/ovn/mech_driver/ovsdb/ovsdb_monitor.py,384,11,6dfc9287_6614b89a,,Lajos Katona,nit: perhaps debug is enough here,2026-07-24 07:42:15.000000000,True,902871911f785978b7338eda3ccd41f8fe617ee9,https://review.opendev.org/c/openstack/neutron/+/994296,debug
+neutron,998767,"ovn, bgp: Use ``agent_api`` for chassis name, cache chassis UUID",neutron/agent/ovn/extensions/bgp/__init__.py,90,4,dadeb32e_b3bad3a7,2bd45f7e_e4f35004,Rodolfo Alonso,"Yes, that's true. I'll revert this change.
+
+In any case, it should not be possible to change the chassis UUID while running the agent. That would be a mayor change that the agent should not be able to handle. That should imply at least an error exception in the logs.",2026-07-27 14:20:34.000000000,True,161b1dbc591610773eca228c8a9d0d7fecb3a5ec,https://review.opendev.org/c/openstack/neutron/+/998767,logs
+neutron,996231,ai: Add Launchpad bug triage agent,.agents/scripts/list_launchpad_bugs.py,251,3,05d3ed78_11ee193a,,Brian Haley,"We could also add an ""importance"" option, similar to --status if we want to filter by that, these are the valid values afaik:
+
+choices=['Critical', 'High', 'Medium', 'Low', 'Wishlist', 'Undecided']
+
+I'm assuming the API supports that?",2026-07-08 16:45:24.000000000,True,28e6ecd3a3b6c5db6f26e33524ad8383bbf17a9e,https://review.opendev.org/c/openstack/neutron/+/996231,critical
+neutron,996231,ai: Add Launchpad bug triage agent,/PATCHSET_LEVEL,,4,f50d02a7_9bf8e020,,Rodolfo Alonso,"For example, this is the prompt and the output using this agent definition.
+
+```
+From neutron, read AGENTS.md and use neutron-lp-bug-triage.md. I want you to do the bug triage of last week (jun29 - Jul 5, both included)
+```
+
+Output:
+```
+Neutron Launchpad bug summary for 2026-06-29 to 2026-07-05 (inclusive). Total bugs: 5.
+Overview: Critical 0, High 1, Medium 2, Low 1, Wishlist 1, Undecided 0. With active patch: 5. Unassigned: 0.
+Critical: None.
+High:
+* Bug 2158639 - L3 FWaaS applies default FWG to router when only compute ports are removed from the group.
+  Created 2026-06-29. Status In Progress. Assignee Slawek Kaplonski.
+  Link https://bugs.launchpad.net/neutron/+bug/2158639.
+  Active patch: Don't update fw group for router ports if it's not needed.
+  https://review.opendev.org/c/openstack/neutron-fwaas/+/995461
+Medium:
+* Bug 2159035 - BaseEvent.matches() bypasses base_match(), silently ignoring any conditions.
+  Created 2026-07-03. Status In Progress. Assignee Rodolfo Alonso.
+  Link https://bugs.launchpad.net/neutron/+bug/2159035.
+  Active patch: ovn: Remove BaseEvent and fix matches() bypassing base_match().
+  https://review.opendev.org/c/openstack/neutron/+/995945
+* Bug 2159039 - UpdateLRouterCommand ignores if_exists due to row_by_value default argument.
+  Created 2026-07-03. Status In Progress. Assignee Rodolfo Alonso.
+  Link https://bugs.launchpad.net/neutron/+bug/2159039.
+  Active patch: ovn: Fix UpdateLRouterCommand ignoring if_exists.
+  https://review.opendev.org/c/openstack/neutron/+/995955
+Low:
+* Bug 2159028 - ChassisAgentTypeChangeEvent registers for all Chassis event types instead of only ROW_UPDATE.
+  Created 2026-07-03. Status In Progress. Assignee Rodolfo Alonso.
+  Link https://bugs.launchpad.net/neutron/+bug/2159028.
+  Active patch: ovn: Fix ChassisAgentTypeChangeEvent ignoring events attribute.
+  https://review.opendev.org/c/openstack/neutron/+/995936
+Wishlist:
+* Bug 2158981 - [RFE] Support Apache mod_wsgi as an alternative WSGI server for the Neutron API.
+  Created 2026-07-02. Status In Progress. Assignee Rodolfo Alonso.
+  Link https://bugs.launchpad.net/neutron/+bug/2158981.
+  Active patch: Add agnostic WSGI support for API worker election and identification.
+  https://review.opendev.org/c/openstack/neutron/+/995666
+  Active patch: Add mod_wsgi support to get_api_worker_count().
+  https://review.opendev.org/c/openstack/neutron/+/995800
+  Active patch: Make get_start_time() server-agnostic.
+  https://review.opendev.org/c/openstack/neutron/+/995802
+Undecided: None.
+Triage notes: Light week with only 5 bugs filed, all already In Progress with active patches and assigned owners.
+No Critical or Undecided bugs remain. The High-priority FWaaS bug (2158639) has a patch in neutron-fwaas. Three
+of the five bugs were filed and patched by the same contributor (Rodolfo Alonso), focusing on OVN event handling
+and OVSDB command correctness. The Wishlist RFE for mod_wsgi support has a 3-patch series under review.
+```",2026-07-09 07:50:46.000000000,False,9d499afa9a8fed8b28a4147887d7be0551414716,https://review.opendev.org/c/openstack/neutron/+/996231,critical
+neutron,995945,ovn: Remove ``BaseEvent`` and fix ``matches()`` bypassing ``base_match()``,neutron/plugins/ml2/drivers/ovn/mech_driver/ovsdb/ovsdb_monitor.py,64,3,f70592ed_d70fd712,,yatin,"we seems to be now loosing this debug and is useful, or it's already handled elsewhere and is duplicated?",2026-07-07 06:59:04.000000000,True,a4d4dc0ab870137623baf2e69b42e2dc86188806,https://review.opendev.org/c/openstack/neutron/+/995945,debug
+neutron,995945,ovn: Remove ``BaseEvent`` and fix ``matches()`` bypassing ``base_match()``,neutron/plugins/ml2/drivers/ovn/mech_driver/ovsdb/ovsdb_monitor.py,64,3,baccc701_d791928e,f70592ed_d70fd712,Rodolfo Alonso,"Good appreciation.
+
+`ovsdbapp.backend.ovs_idl.event.RowEvent`, the base class all the `ovsdb_monitor` classes will inherit from, have this: https://github.com/openstack/ovsdbapp/blob/b51e6cb04122541598af4e2cad766ac05ae32b46/ovsdbapp/backend/ovs_idl/event.py#L55-L56
+
+It not the same string but provides the same information. Actually now all events will print the same debug information string.",2026-07-07 07:06:06.000000000,False,a4d4dc0ab870137623baf2e69b42e2dc86188806,https://review.opendev.org/c/openstack/neutron/+/995945,debug
+neutron,995967,ovn: Filter provider networks at DB level in ``check_fdb_aging_settings``,/PATCHSET_LEVEL,,2,7cf8b53c_b1daf780,,Brian Haley,"Strange - one func test failed with this, haven't seen that before:
+
+File ""/home/zuul/src/opendev.org/openstack/neutron/neutron/agent/linux/utils.py"", line 160, in execute
+    raise exceptions.ProcessExecutionError(msg,
+neutron_lib.exceptions.ProcessExecutionError: Exit code: 1; Cmd: ['ip', 'netns', 'exec', 'frr-a-4492b09c-8514-44a5-b990-2a23a2641b81', 'ping6', '-W', 1, '-c', 3, '-I', 'test-veth156d4f', 'fe80::f816:3eff:fe22:4ebb']; Stdin: ; Stdout: PING fe80::f816:3eff:fe22:4ebb (fe80::f816:3eff:fe22:4ebb) from :: test-veth156d4f: 56 data bytes
+
+--- fe80::f816:3eff:fe22:4ebb ping statistics ---
+3 packets transmitted, 0 received, 100% packet loss, time 2083ms
+
+; Stderr: ping6: Warning: source address might be selected on device other than: test-veth156d4f",2026-07-10 00:59:10.000000000,False,77c05fc1c500af0bb4686915c284b49c895f747b,https://review.opendev.org/c/openstack/neutron/+/995967,warning
+neutron,992211,Doc: Add page for stadium API groups,doc/source/admin/l3-api-comparison.rst,140,2,b6f7ca5e_5f98bc69,,Slawek Kaplonski,"logging api has also support for fwaas rules. I didn't check what is current state of it and how it works actually but I know there is something there, at least for iptables driver",2026-06-10 10:06:58.000000000,True,beef9e0ac7902903d74f717b369ef6ba2dde0666,https://review.opendev.org/c/openstack/neutron/+/992211,logging
+neutron,995681,segments: Catch RP not found in ``_delete_nova_inventory``,/PATCHSET_LEVEL,,1,087839fa_1756e25f,,Bernard Cafarelli,"Clean backport, localized bugfix that avoids a misleading log",2026-07-02 14:42:36.000000000,False,408d683d71f77a91203221b4aa64acc1c4398bbd,https://review.opendev.org/c/openstack/neutron/+/995681,log
+neutron,836140,Replace keepalived-state-change by a dash script,neutron/agent/l3/agent.py,1027,33,973e7be5_a86ba8a4,,Slawek Kaplonski,"do we need to have it as a warning? Isn't ""info"" or even ""debug"" level enough here?",2026-06-03 07:23:58.000000000,True,5ce2013104f2c8e9b17724d7b1d9372b5f900048,https://review.opendev.org/c/openstack/neutron/+/836140,"debug, info, warning"
+neutron,836140,Replace keepalived-state-change by a dash script,neutron/agent/l3/agent.py,974,42,97465c86_099b2d71,,Slawek Kaplonski,"I think you should avoid logging internal variables names in the log messages. Maybe better would be something like ""Error while getting details of the router %s""",2026-06-16 12:53:31.000000000,True,c20a4ae736c3785384a3b068c28876f984ae9da3,https://review.opendev.org/c/openstack/neutron/+/836140,"log, logging"
+neutron,836140,Replace keepalived-state-change by a dash script,neutron/agent/l3/ha_router.py,443,12,0cf292d1_22787fa4,,Slawek Kaplonski,"I'm not sure if this is related by in the functional test logs I see errors like:
+
+2022-05-10 09:13:58.298 67918 DEBUG neutron.agent.l3.ha_router [req-a263daa3-e748-4661-af54-117dc1e3c9a2 - - - - -] Error formatting log line msg='Router *(router_id)s *(process)s pid *(pid)d' err=TypeError('*d format: a number is required, not NoneType') spawn_state_change_monitor /home/zuul/src/opendev.org/openstack/neutron/neutron/agent/l3/ha_router.py:440
+
+See for example: https://storage.bhs.cloud.ovh.net/v1/AUTH_dcaab5e32b234d56b626f72581e3644c/zuul_opendev_logs_3d5/836140/12/check/neutron-functional-with-uwsgi/3d5ddc0/controller/logs/dsvm-functional-logs/neutron.tests.functional.agent.l3.extensions.qos.test_fip_qos_extension.LinuxBridgeL3AgentFipQosExtensionTestCase.test_ha_router_fip_qos.txt
+
+Can You check if that's related?",2022-05-10 20:00:33.000000000,True,dde1776b4975fb0858a51a38057f225685dc4e03,https://review.opendev.org/c/openstack/neutron/+/836140,"debug, log, logs"
+neutron,836140,Replace keepalived-state-change by a dash script,neutron/agent/l3/ha_router.py,443,12,17774f1b_034e1017,08794b6e_9e86da96,Thomas Goirand,"Hi. I checked to remove / add routers from l3 agent, grepped my logs, and couldn't see what you're mentioning. Also, the PID is currently correct. Maybe you may have a look a the last logs, in the last version of my patch?",2026-06-01 14:18:46.000000000,False,dde1776b4975fb0858a51a38057f225685dc4e03,https://review.opendev.org/c/openstack/neutron/+/836140,logs
+neutron,836140,Replace keepalived-state-change by a dash script,neutron/agent/l3/ha_router.py,476,29,d6358f28_10ac6344,5b7464d8_b874437f,Thomas Goirand,I don't think this is unrelated: the script does have a --debug option that I would like to support.,2026-06-02 14:12:18.000000000,False,9c365e62d1be31f1cf37a023316ac379b97d2407,https://review.opendev.org/c/openstack/neutron/+/836140,debug
+neutron,836140,Replace keepalived-state-change by a dash script,neutron/agent/l3/neutron_keepalived_state_change.sh,18,14,82a17dfd_1eb7219e,,Thomas Goirand,"If you simply write this on top of the script:
+
+exec >> ${LOG_FILE} 2>&1
+
+then you don't need to use tee, and you can simply use echo.
+
+I wouldn't recommend writing to stdout if you're already writing to log files, as this will be 2 outputs in the system: one in journald, and one in the log file.
+
+I would also recommend attempting to read the log_dir from /etc/neutron/neutron.conf and also the environment (maybe getting the info from calling Python process, passed as arguments to this script?). If so, we could even output to syslog if the package is configured for it, using /usr/bin/logger (from the bsdutils package, which is Priority: required, meaning it's always there at least in Debian/Ubuntu).",2025-09-24 09:46:10.000000000,True,5e83f282bfa293451caca9ceb6fe3679ab62081c,https://review.opendev.org/c/openstack/neutron/+/836140,"info, log, logger"
+neutron,991024,Implement router_route quota using the Neutron quota engine,neutron/cmd/upgrade_checks/checks.py,633,9,5f2604e9_dd929457,038d534b_ba662ac0,Rodolfo Alonso,"Actually we remove it in this patch.
+
+Maybe we need to:
+* Keep the `max_routes` configuration variable, adding a comment.
+* Also add a warning message if the `max_routes` is configured with a different value (30), saying that this knob is not longer used and to use the quota instead.",2026-06-17 11:15:11.000000000,False,e64ec6d0b61fec041edf02c8b1ad87f8216096bb,https://review.opendev.org/c/openstack/neutron/+/991024,warning
+neutron,986581,evpn: API and service plugin implementation,neutron/services/evpn/plugin.py,99,4,5c0ac9be_1ab6c7ee,,yatin,do we need all these info LOGs here and other places or were just added for local debug/testing? as these will add some unnecessary noice when advertise_host not involved,2026-05-19 11:35:46.000000000,True,7f5d4284a1a53bf7a0c81dfd0f876fd466cbed0b,https://review.opendev.org/c/openstack/neutron/+/986581,"debug, info, logs"
+neutron,986581,evpn: API and service plugin implementation,neutron/services/evpn/plugin.py,99,4,15de75fe_0dfb3c8a,5c0ac9be_1ab6c7ee,Jakub Libosvar,"Good point, I'll move it to debug level",2026-05-19 13:57:18.000000000,False,7f5d4284a1a53bf7a0c81dfd0f876fd466cbed0b,https://review.opendev.org/c/openstack/neutron/+/986581,debug
+neutron,992877,"policy: remove ``OwnershipValidationHook``, update ``create_port`` rule",neutron/tests/unit/__init__.py,18,2,7e52e9b2_0f937e72,,Brian Haley,Debug leftover?,2026-06-11 14:10:30.000000000,True,5653edbbda62e1a2f093cd08d974946326b6eff1,https://review.opendev.org/c/openstack/neutron/+/992877,debug
+neutron,992877,"policy: remove ``OwnershipValidationHook``, update ``create_port`` rule",neutron/tests/unit/__init__.py,18,2,82fa9675_3250286b,7e52e9b2_0f937e72,Rodolfo Alonso,"Pfffffff
+
+Mental note: add a Claude skill to check any patch to submit and raise a warning about this things...",2026-06-12 11:40:47.000000000,False,5653edbbda62e1a2f093cd08d974946326b6eff1,https://review.opendev.org/c/openstack/neutron/+/992877,warning
+neutron,960602,ip_conntrack: include allowed_address_pairs in CT_MARK_INVALID cleanup,/PATCHSET_LEVEL,,5,da212fb2_2ce62d8e,,Brian Haley,recheck get new logs,2025-12-18 04:10:18.000000000,False,86416d28490d3cfcd1c116b4c765a7d483cfd58e,https://review.opendev.org/c/openstack/neutron/+/960602,logs
+neutron,988235,[OVN] Fix race condition during floating ip deletion,neutron/plugins/ml2/drivers/ovn/mech_driver/ovsdb/ovn_client.py,1253,2,d72b2890_9899b6a2,,Brian Haley,"Sorry I didn't notice this before, but this should be LOG.debug as an error didn't occur and matches other places in this code.",2026-05-20 14:12:19.000000000,True,e72a8c4605e9ad600e2d108c688bc2afdd5e5ead,https://review.opendev.org/c/openstack/neutron/+/988235,log.debug
+neutron,988235,[OVN] Fix race condition during floating ip deletion,neutron/plugins/ml2/drivers/ovn/mech_driver/ovsdb/ovn_client.py,1253,2,249a3722_b95951d9,b38daab7_bdbfe119,Slawek Kaplonski,"yeah, I agree with Brian that it would be better to make it debug, or maybe ""warning"" which would give some information to the cloud operator but still don't say it is really an issue in the cloud (as it seems it is not)",2026-06-01 09:05:28.000000000,True,e72a8c4605e9ad600e2d108c688bc2afdd5e5ead,https://review.opendev.org/c/openstack/neutron/+/988235,"debug, warning"
+neutron,988235,[OVN] Fix race condition during floating ip deletion,neutron/plugins/ml2/drivers/ovn/mech_driver/ovsdb/ovn_client.py,1253,2,b38daab7_bdbfe119,d72b2890_9899b6a2,Felix Moebius,"All good, my thinking was that it might be useful to see these kind of things in logs if it occurs regularly as it indicates that load on the northbound is higher than what the idl is able to keep up with. But debug log level is also fine with me if you think that makes more sense.",2026-05-20 15:03:05.000000000,True,e72a8c4605e9ad600e2d108c688bc2afdd5e5ead,https://review.opendev.org/c/openstack/neutron/+/988235,"debug, log, logs"
+neutron,988235,[OVN] Fix race condition during floating ip deletion,neutron/plugins/ml2/drivers/ovn/mech_driver/ovsdb/ovn_client.py,1253,3,88311e09_90eb6217,92a4f513_3cf72f0b,Felix Moebius,I changed this to debug log level at Brian's request. I am fine with either.,2026-05-26 07:23:27.000000000,True,723bd3bcd7b16136a0ddf497110f9b94b6cdc26a,https://review.opendev.org/c/openstack/neutron/+/988235,"debug, log"
+neutron,992828,ovs: skip OF operations for ports with invalid ofport,/PATCHSET_LEVEL,,1,70bd28b9_5909b270,,yatin,Seen in 2026.1 as well https://175add6d268b4731a324-1bb705ea799ca87fb7f3d0bd99a9b81e.ssl.cf2.rackcdn.com/openstack/305abeaea310400c9c94f8ec06a03d64/compute1/logs/screen-q-agt.txt,2026-06-11 05:18:11.000000000,False,50aa8f73602c03fe6bee92b02c162afd5ba498eb,https://review.opendev.org/c/openstack/neutron/+/992828,logs
+neutron,992018,Integrate FrrDriver into OVN Agent EVPN Extension,neutron/agent/ovn/extensions/evpn/fsm.py,104,4,c0c14fa7_86ab597a,,Jakub Libosvar,It's better to log after all actions are done for cases where an error is swallowed by accident.,2026-06-09 12:55:47.000000000,True,ca5933c179c7c81d51af1b42b8d41f1e8582e62b,https://review.opendev.org/c/openstack/neutron/+/992018,log
+neutron,992018,Integrate FrrDriver into OVN Agent EVPN Extension,neutron/agent/ovn/extensions/evpn/fsm.py,104,5,e193b370_1aab11a3,,Slawek Kaplonski,"nice, I've commented about that we should be more consistent with when we log those debug messages for advertizing and unadvertizing in one of the previous patches in the series. Now it is ""fixed"", thx a lot :)",2026-06-09 08:25:33.000000000,True,f662183493258665ba089f2349a088db783f9705,https://review.opendev.org/c/openstack/neutron/+/992018,"debug, log"
+neutron,988158,FRR driver for a EVPN router,neutron/agent/linux/evpn_router/frr/frr_driver.py,194,8,c611de1b_0e1a287e,,Slawek Kaplonski,do we need to run that test always? Maybe only if debug is enabled or something like that?,2026-05-26 09:47:12.000000000,True,cad7e2d4acd26ccc8fa4f2ee7b2f8975537808fd,https://review.opendev.org/c/openstack/neutron/+/988158,debug
+neutron,992209,quota: Fix quota details API error with unloaded service plugins,neutron/db/quota/driver.py,103,1,a88c4c92_ec100c9a,,Slawek Kaplonski,I'm not sure it should be warning as this may be pretty common practice to have installed fwaas and don't enable it. Like e.g. in many RHOSO environments we will end up in such state. So maybe debug or at least info would be better choice here,2026-06-09 08:49:37.000000000,True,4c7783fb503a89bc30b52abdbcd282c810089b82,https://review.opendev.org/c/openstack/neutron/+/992209,"debug, info, warning"
+neutron,992209,quota: Fix quota details API error with unloaded service plugins,neutron/db/quota/driver.py,103,1,b3e82023_6abd122e,a88c4c92_ec100c9a,Rodolfo Alonso,"Right, we can have multiple packages installed by default but not used, even in production environments. I think this warning level is too much. I'll lower it to info.",2026-06-09 08:55:31.000000000,False,4c7783fb503a89bc30b52abdbcd282c810089b82,https://review.opendev.org/c/openstack/neutron/+/992209,"info, warning"
+neutron,991099,Integrated SVD into OVN Agent EVPN Extension,neutron/agent/ovn/extensions/evpn/__init__.py,83,18,032449aa_d47d0ea0,,Jakub Libosvar,Should this be INFO? We will always have an SVD existing except the very first start of the agent.,2026-06-09 11:54:22.000000000,True,6d43aab58ff35d7b31e1cc613577635e7e66c888,https://review.opendev.org/c/openstack/neutron/+/991099,info
+neutron,991099,Integrated SVD into OVN Agent EVPN Extension,neutron/agent/ovn/extensions/evpn/fsm.py,103,6,df6851d5_d7d33422,,Jakub Libosvar,Maybe we should log this after the `add_vni` call?,2026-06-04 22:25:18.000000000,True,0ad1f1ac96b93417c64f6a47f0e7f986f207db08,https://review.opendev.org/c/openstack/neutron/+/991099,log
+neutron,991099,Integrated SVD into OVN Agent EVPN Extension,neutron/agent/ovn/extensions/evpn/fsm.py,111,18,b0e6ee0f_ca913e70,,Slawek Kaplonski,nitty nit: here you log debug message before it actually delete vlan and update FRR config but in the ``_advertize`` above you log very similar debug message after it actually do the job. Shouldn't we be more consistent with those?,2026-06-09 08:18:32.000000000,True,6d43aab58ff35d7b31e1cc613577635e7e66c888,https://review.opendev.org/c/openstack/neutron/+/991099,"debug, log"
+neutron,951390,Add dns forwarder l2 extension,/PATCHSET_LEVEL,,18,bc34289a_e092d4fd,,Lajos Katona,"I put your patch to a devstack and I have some questions (by the way I pushed a patch with some basic devstack things to make it easier to test and added the extension to neutron-tempest-plugin-openvswitch-distributed-dhcp experimental job)
+
+In my env seems like the extension starts as expected, I see log lines like this one in the ovs-agent log:
+
+neutron-openvswitch-agent[541037]: DEBUG neutron.agent.l2.extensions.dns_forwarder [-] Connect to DNS upstream server: 208.67.222.222 {{(pid=541037) forward_to_upstream /opt/stack/neutron/neutron/agent/l2/extensions/dns_forwarder.py:52}}
+
+But if I check the flows on br-int I can't see the flows mentioned in the spec (https://specs.openstack.org/openstack/neutron-specs/specs/2025.2/distributed-dns-forwarder-ovs.html#openvswitch-agent-side-changes) and in the implementation in br-int.py:
+
+$ sudo ovs-ofctl dump-flows br-int | grep ""table=60"" | cut -d "","" -f 3,6,7,8,9,10,11,12
+ table=60, idle_age=4233, priority=101,udp,nw_dst=255.255.255.255,tp_src=68,tp_dst=67 actions=resubmit(,77)
+ table=60, idle_age=4771, priority=101,udp6,ipv6_dst=ff02::1:2,tp_src=546,tp_dst=547 actions=resubmit(,78)
+ table=60, idle_age=4237, priority=9,in_port=4,dl_src=fa:16:3e:83:04:b4 actions=load:0x2->NXM_NX_REG6[],resubmit(,61)
+ table=60, idle_age=4738, priority=9,in_port=5,dl_src=fa:16:3e:0e:a1:c3 actions=load:0x1->NXM_NX_REG6[],resubmit(,61)
+ table=60, idle_age=8, priority=9,in_port=6,dl_src=fa:16:3e:06:08:b8 actions=load:0x2->NXM_NX_REG6[],resubmit(,61)
+ table=60, idle_age=8, priority=9,in_port=7,dl_src=fa:16:3e:9b:3c:e3 actions=load:0x2->NXM_NX_REG6[],resubmit(,61)
+ table=60, idle_age=4747, priority=4,in_port=1 actions=resubmit(,61)
+ table=60, idle_age=4768, priority=4,in_port=2 actions=resubmit(,61)
+ table=60, idle_age=4768, priority=4,in_port=3 actions=resubmit(,61)
+ table=60, idle_age=4747, priority=1 actions=NORMAL",2025-08-28 15:14:07.000000000,False,a1d7b9b3ad85432eea87e41535efdb69cdb7a20f,https://review.opendev.org/c/openstack/neutron/+/951390,"debug, log"
+neutron,951390,Add dns forwarder l2 extension,/PATCHSET_LEVEL,,18,9f91ffdb_34c94992,bc1f89e4_7349c041,Lajos Katona,"Hi yes I have those i.e.:
+neutron-openvswitch-agent[541037]: DEBUG neutron.agent.l2.extensions.dhcp.base [-] DHCP Controller packet received: buffer_id=ffffffff total_len=342 reason=ACTION table_id=77 cookie=6185280578397777664 match=OFPMatch(oxm_fields={'in_port': 7, 'reg3': 1}) pkt=ethernet(dst='ff:ff:ff:ff:ff:ff',ethertype=2048,src='fa:16:3e:9b:3c:e3'), ipv4(csum=14742,dst='255.255.255.255',flags=0,header_length=5,identification=0,offset=0,option=None,proto=17,src='0.0.0.0',tos=16,total_length=328,ttl=128,version=4), udp(csum=24830,dst_port=67,src_port=68,total_length=308), dhcp(boot_file='\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00',chaddr='fa:16:3e:9b:3c:e3',ciaddr='0.0.0.0',flags=0,giaddr='0.0.0.0',hlen=6,hops=0,htype=1,op=1,options=options(magic_cookie='99.130.83.99',option_list=[option(length=1,tag=53,value=b'\x01'), option(length=6,tag=12,value=b'ubuntu'), option(length=13,tag=55,value=b'\x01\x1c\x02\x03\x0f\x06w\x0c,/\x1ay*')],options_len=64),secs=0,siaddr='0.0.0.0',sname='\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00',xid=1773114935,yiaddr='0.0.0.0') {{(pid=541037) _packet_in_handler /opt/stack/neutron/neutron/agent/l2/extensions/dhcp/base.py:70}}
+
+
+And the flows for table 77:
+$ sudo ovs-ofctl dump-flows br-int | grep ""table=77"" | cut -d "","" -f 3,6,7,8,9,10,11,12
+ table=77, idle_age=2, priority=100,udp,in_port=7,dl_src=fa:16:3e:9b:3c:e3,tp_src=68,tp_dst=67 actions=CONTROLLER:0
+ table=77, idle_age=64589, priority=0 actions=drop",2025-08-29 07:52:21.000000000,False,a1d7b9b3ad85432eea87e41535efdb69cdb7a20f,https://review.opendev.org/c/openstack/neutron/+/951390,debug
+neutron,951390,Add dns forwarder l2 extension,/PATCHSET_LEVEL,,18,bc1f89e4_7349c041,bc34289a_e092d4fd,Dai Dang Van,"Hi, do you see any log related this code base, it should contain table id and match
+
+        LOG.debug('DNS Controller packet received: '
+                  'buffer_id=%x total_len=%d reason=ACTION '
+                  'table_id=%d cookie=%d match=%s pkt=%s',
+                  msg.buffer_id, msg.total_len,
+                  msg.table_id, msg.cookie, msg.match,
+                  pkt)",2025-08-28 15:44:55.000000000,False,a1d7b9b3ad85432eea87e41535efdb69cdb7a20f,https://review.opendev.org/c/openstack/neutron/+/951390,"log, log.debug"
+neutron,951390,Add dns forwarder l2 extension,/PATCHSET_LEVEL,,26,4b2fd62d_79465ca0,,Dai Dang Van,"Regrex is tested with this ""/opt/stack/data/venv/bin/python3 test.py""
+
+The content of test.py:
+
+```
+from oslo_config import cfg
+from oslo_config import types
+import oslo_i18n
+
+DOMAIN = ""neutron""
+_translators = oslo_i18n.TranslatorFactory(domain=DOMAIN)
+_ = _translators.primary
+
+dns_forwarder_opts = [
+    cfg.ListOpt('upstream_dns_server_ports',
+               default=['1.1.1.1:53', '[2606:4700:4700::1111]:53'],
+               item_type=types.String(regex=r'^(?:\d+(?:\.\d+){3}|\[[0-9a-fA-F:]+\]):\d+$'),
+               help=_(""Comma-separated list of the Upstream DNS server ""
+                      ""in IP:port format which will be used as resolvers."")),
+    cfg.IntOpt('upstream_dns_query_timeout', default=5,
+               help=_(""Query timeout in seconds for each ""
+                      ""upstream DNS servers"")),
+    cfg.ListOpt('client_dns_server_ports',
+               default=['169.254.169.254:53', '[fd00::254]:53'],
+               item_type=types.String(regex=r'^(?:\d+(?:\.\d+){3}|\[[0-9a-fA-F:]+\]):\d+$'),
+               help=_(""Comma-separated list of the Client DNS server ""
+                      ""in IP:port format which will be used ""
+                      ""inside client instances."")),
+]
+cfg.CONF.register_opts(dns_forwarder_opts, ""DNS_FORWARDER"")
+cfg.CONF(default_config_files=['/etc/neutron/plugins/ml2/ml2_conf.ini'])
+
+print(f""upstream_dns_server_ports: {cfg.CONF.DNS_FORWARDER.upstream_dns_server_ports}"")
+print(f""client_dns_server_ports: {cfg.CONF.DNS_FORWARDER.client_dns_server_ports}"")
+```
+
+Some config failed test:
+
+```
+stack@daidv-openstack-aio:~$ /opt/stack/data/venv/bin/python3 test.py
+upstream_dns_server_ports: ['1.1.1.1:53', '[2606:4700:4700::1111]:53']
+Traceback (most recent call last):
+  File ""/opt/stack/data/venv/lib/python3.10/site-packages/oslo_config/cfg.py"", line 2931, in _do_get
+    return (convert(val), alt_loc)
+  File ""/opt/stack/data/venv/lib/python3.10/site-packages/oslo_config/cfg.py"", line 2900, in convert
+    return self._convert_value(
+  File ""/opt/stack/data/venv/lib/python3.10/site-packages/oslo_config/cfg.py"", line 3028, in _convert_value
+    return opt.type(value)
+  File ""/opt/stack/data/venv/lib/python3.10/site-packages/oslo_config/types.py"", line 513, in __call__
+    raise first_error
+  File ""/opt/stack/data/venv/lib/python3.10/site-packages/oslo_config/types.py"", line 507, in __call__
+    validated_value = self.item_type(value.strip())
+  File ""/opt/stack/data/venv/lib/python3.10/site-packages/oslo_config/types.py"", line 153, in __call__
+    raise ValueError(""Value %r doesn't match regex %r"" %
+ValueError: Value '[fd00::254]:x53' doesn't match regex '^(?:\\d+(?:\\.\\d+){3}|\\[[0-9a-fA-F:]+\\]):\\d+$'
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File ""/opt/stack/test.py"", line 29, in <module>
+    print(f""client_dns_server_ports: {cfg.CONF.DNS_FORWARDER.client_dns_server_ports}"")
+  File ""/opt/stack/data/venv/lib/python3.10/site-packages/oslo_config/cfg.py"", line 3377, in __getattr__
+    return self._conf._get(name, self._group)
+  File ""/opt/stack/data/venv/lib/python3.10/site-packages/oslo_config/cfg.py"", line 2868, in _get
+    value, loc = self._do_get(name, group, namespace)
+  File ""/opt/stack/data/venv/lib/python3.10/site-packages/oslo_config/cfg.py"", line 2947, in _do_get
+    raise ConfigFileValueError(message)
+oslo_config.cfg.ConfigFileValueError: Value for option client_dns_server_ports from LocationInfo(location=<Locations.user: (4, True)>, detail='/etc/neutron/plugins/ml2/ml2_conf.ini') is not valid: Value '[fd00::254]:x53' doesn't match regex '^(?:\\d+(?:\\.\\d+){3}|\\[[0-9a-fA-F:]+\\]):\\d+$'
+```",2025-10-22 10:45:16.000000000,False,3bcf047c1acf12b8f9362e0da9b96b77a70e1b17,https://review.opendev.org/c/openstack/neutron/+/951390,traceback
+neutron,986075,Add compute1 node to BGP multinode tempest job,zuul.d/tempest-multinode-bgp.yaml,81,36,b4ff65de_307f0a36,88009003_38567cde,Eduardo Olivares,"I have removed from the collected data, the info that is not relevant because it is collected after tests are cleaned up.
+https://review.opendev.org/c/openstack/neutron/+/986075/36..40/playbooks/collect_bgp_diagnostics.yaml",2026-05-25 07:17:25.000000000,True,df65c29d7b2da5e6872a74219e6d579d2015a3c8,https://review.opendev.org/c/openstack/neutron/+/986075,info
+neutron,987250,evpn: Implement DB model for evpn_vni attribute,neutron/db/models_v2.py,158,7,6a6340c1_d8f15737,,Rodolfo Alonso,"WARNING: You can't change an existing DB model without changing the DDL.
+
+Why do you really need this?",2026-05-21 09:10:01.000000000,True,693f17eb94ffc832debcb76d047bf78ed2920572,https://review.opendev.org/c/openstack/neutron/+/987250,warning
+neutron,987250,evpn: Implement DB model for evpn_vni attribute,neutron/services/evpn/plugin.py,107,7,d87457b8_d6f62235,,Rodolfo Alonso,"I would be consistent in the logging process: the INFO logs should be written at the end of the execution, once the call has been done and returned correctly.",2026-05-21 09:10:01.000000000,True,693f17eb94ffc832debcb76d047bf78ed2920572,https://review.opendev.org/c/openstack/neutron/+/987250,"info, logging, logs"
+neutron,987250,evpn: Implement DB model for evpn_vni attribute,neutron/services/evpn/plugin.py,146,7,86b59cef_5c7c9d43,,Rodolfo Alonso,"I would be consistent in the logging process: the INFO logs should be written at the end of the execution, once the call has been done and returned correctly.",2026-05-21 09:10:01.000000000,True,693f17eb94ffc832debcb76d047bf78ed2920572,https://review.opendev.org/c/openstack/neutron/+/987250,"info, logging, logs"
+neutron,985150,Add PVLAN OVN Driver,/PATCHSET_LEVEL,,37,31fe244e_f5c5837a,,Slawek Kaplonski,"This looks good for me. I've also tested it locally and works good from what I've checked.
+
+As follow-up patch we will need one more change to add documentation and release note. 
+
+For documentation I think that most important will be to have:
+1. how to enable and use this featue in general,
+2. description of internals, how it is implemented in OVN actually, with some examples,
+3. current limitations, like e.g. info that port which is in the network with enabled PVLAN but don't have pvlan_type set behaves like promiscuous port or info that ARPs works even between isolated and community ports as they are replied locally by OVN so ACLs don't block them",2026-06-03 09:32:33.000000000,False,15e9ed04b559e5cdeedaaf323f0dcc9fef9f9dc6,https://review.opendev.org/c/openstack/neutron/+/985150,info
+neutron,985150,Add PVLAN OVN Driver,neutron/services/pvlan/drivers/ovn/driver.py,223,37,cda72197_cfdd1ef3,,Slawek Kaplonski,nit: shouldn't we log here something about unknown/unsupported pvlan_type? Maybe even raise an exception in such case?,2026-06-03 09:32:33.000000000,True,15e9ed04b559e5cdeedaaf323f0dcc9fef9f9dc6,https://review.opendev.org/c/openstack/neutron/+/985150,log
+neutron,989475,Fixture for FrrService,neutron/tests/common/net_helpers.py,1213,2,b0ab395e_c43d7d7d,,Jakub Libosvar,Maybe a RuntimeError would be better to log and if it's something else then just let it blow.,2026-05-21 13:24:41.000000000,True,382458606f1ced1a12270381fc5b63c7944f6b47,https://review.opendev.org/c/openstack/neutron/+/989475,log
+neutron,989475,Fixture for FrrService,neutron/tests/common/net_helpers.py,1214,2,86d90728_22363339,,Jakub Libosvar,"LOG.error may make more sense here, we do not need to see the traceback as it's quite obvious where the exception is coming from.",2026-05-21 13:24:41.000000000,True,382458606f1ced1a12270381fc5b63c7944f6b47,https://review.opendev.org/c/openstack/neutron/+/989475,"log.error, traceback"
+neutron,990002,Group periodic thread workers with selective wrapping,neutron/service.py,305,7,24581f95_fcce9cae,,Brian Haley,"Just thinking out loud, and don't think we need to worry about it, but should we check somewhere that caller's aren't trying to set this to <0 ? It will probably generate a traceback well before we get here.",2026-05-28 02:09:06.000000000,True,fe53b5731d78bbb9231ab7d7ae3bce9714167ade,https://review.opendev.org/c/openstack/neutron/+/990002,traceback
+neutron,989128,doc: Add OVN BGP admin guide for spine-and-leaf fabrics,doc/source/admin/ovn/bgp.rst,79,3,e33cc1d1_52f7dfc4,,Lajos Katona,nit: .. warning:: ?,2026-05-21 07:32:19.000000000,True,e04ac39d02e93a071fcd2ae9586bccd1a667145c,https://review.opendev.org/c/openstack/neutron/+/989128,warning
+neutron,990114,Add worker lifecycle DEBUG logging decorator,neutron/common/utils.py,197,1,15c6775e_9ad753b1,,Brian Haley,s/LOG ?,2026-05-26 16:30:35.000000000,True,aa18156e29c7883b83f5be7de76cdd82ba886d05,https://review.opendev.org/c/openstack/neutron/+/990114,log
+neutron,990114,Add worker lifecycle DEBUG logging decorator,neutron/common/utils.py,197,1,09ac3149_03877146,15c6775e_9ad753b1,Rodolfo Alonso,It takes the logger name from the module (L190). It creates a logger per decorator instantiated.,2026-05-27 06:44:22.000000000,False,aa18156e29c7883b83f5be7de76cdd82ba886d05,https://review.opendev.org/c/openstack/neutron/+/990114,logger
+neutron,978798,Add PVLAN service plugin,neutron/services/pvlan/pvlan_plugin.py,60,32,c5bc0009_f79509f0,63740789_fa3cc5c5,Elvira García Ruiz,"I was not sure if I should leave the function defined in case in the future OVS does need RPC for anything, although it is not needed for OVN. When in doubt I tried to keep stuff as similar to logging / qos plugin as possible. Fixed! o>",2026-05-11 09:22:42.000000000,False,127a6106120fad4f75894e62d24cd8cf62ae4577,https://review.opendev.org/c/openstack/neutron/+/978798,logging
+neutron,978798,Add PVLAN service plugin,neutron/services/pvlan/pvlan_plugin.py,119,32,60a6429a_19c449fd,,yatin,debug here looks duplicate of below so can be get rid of it.,2026-05-06 10:59:20.000000000,True,127a6106120fad4f75894e62d24cd8cf62ae4577,https://review.opendev.org/c/openstack/neutron/+/978798,debug
+neutron,978798,Add PVLAN service plugin,neutron/services/pvlan/pvlan_plugin.py,123,32,4d18e6ca_c84346c4,,yatin,This debug could be added only when enable_pvlan not None?,2026-05-06 10:59:20.000000000,True,127a6106120fad4f75894e62d24cd8cf62ae4577,https://review.opendev.org/c/openstack/neutron/+/978798,debug
+neutron,978798,Add PVLAN service plugin,neutron/services/pvlan/pvlan_plugin.py,211,32,a076d2ae_7169d01b,64e50e90_b04c6efe,Elvira García Ruiz,To be honest I think it should never happen (ports shouldn't be there with no network associated) but I wondered if there could be an inconsistency ever and if so that maybe I should send a warning. I added it here because it's were I started using network_id. I will remove this.,2026-05-11 09:22:42.000000000,False,127a6106120fad4f75894e62d24cd8cf62ae4577,https://review.opendev.org/c/openstack/neutron/+/978798,warning
+neutron,989360,Read the correct trigger object class,/PATCHSET_LEVEL,,2,08e27d3a_95cd6f37,531710fe_e008251a,Maor Blaustein,"Test that reproduced issue passes with this change :) 
+
+https://zuul.opendev.org/t/openstack/stream/c9611fd8a3064b3ca440f038e1baa5b7?logfile=console.log
+...
+2026-05-20 14:51:40.471856 | controller | {0} whitebox_neutron_tempest_plugin.tests.scenario.test_security_group_logging.StatefulSecGroupLoggingTest.test_only_dropped_traffic_logged [149.331989s] ... ok
+...
+2026-05-20 15:03:18.863577 | controller | {0} whitebox_neutron_tempest_plugin.tests.scenario.test_security_group_logging.StatelessSecGroupLoggingTest.test_only_dropped_traffic_logged [149.477666s] ... ok
+...",2026-05-20 15:07:49.000000000,False,4f821c6aca9201f618b360562729b6690adde8fc,https://review.opendev.org/c/openstack/neutron/+/989360,log
+neutron,986832,EVPN extension finite state machine event handler,neutron/agent/ovn/extensions/evpn/fsm.py,79,1,f7c63f86_823b0fcd,,Jakub Libosvar,"The following construct repeats and it's more a C-like pattern but it is actually a Python anti-pattern:
+```
+   value = dict.get(key)
+   if value:
+      do_something(value)
+```
+the Pythonic way would be
+```
+   try:
+      do_something(dict[key])
+   except KeyError:
+      LOG.warning(""We're attempting to work with unknown %s"", key)
+```",2026-05-05 19:47:58.000000000,True,2429410d0ed3b67430544029e275954be567d629,https://review.opendev.org/c/openstack/neutron/+/986832,log.warning
+neutron,986832,EVPN extension finite state machine event handler,neutron/agent/ovn/extensions/evpn/fsm.py,47,4,794f941c_9d62119a,,Jakub Libosvar,Do we need it just for the logging? We can just log on L131 and we won't need to complicate the class with these getters/setters.,2026-05-12 18:54:17.000000000,True,4af4d2f5a84ba91bd3a68ce76e5044dc28a47130,https://review.opendev.org/c/openstack/neutron/+/986832,"log, logging"
+neutron,986832,EVPN extension finite state machine event handler,neutron/agent/ovn/extensions/evpn/fsm.py,117,5,af83cd21_21cbecda,6c0d83f9_58a504b7,Terry Wilson,"The next state in a FSM is usually determined by the current state and the input. My assumption would be that if the callback fails, either an exception is thrown, in which case whoever is advancing the state will handle what to do or the callback itself, if it has the necessary info could do so.",2026-05-15 19:56:48.000000000,True,81222ad8b55845132cd724c6ecd2aad7df74dab9,https://review.opendev.org/c/openstack/neutron/+/986832,info
+neutron,986832,EVPN extension finite state machine event handler,neutron/agent/ovn/extensions/evpn/fsm.py,119,5,77b6384c_a86e0072,,Slawek Kaplonski,maybe you could log more info about what was the current state and even which wasn't expected to happen. It may help with debugging in future maybe,2026-05-15 14:06:46.000000000,True,81222ad8b55845132cd724c6ecd2aad7df74dab9,https://review.opendev.org/c/openstack/neutron/+/986832,"info, log"
+neutron,986832,EVPN extension finite state machine event handler,neutron/agent/ovn/extensions/evpn/fsm.py,109,6,b163b18c_3ece6e9e,,yatin,"Considering both debug logs same here, don't we need to differentiate here? Is FRR configuration really updated in this _set_mac_vni_and_advertise case also, from spec doesn't seems so.",2026-05-18 08:40:44.000000000,True,c1f5306a7a051cb2d583f0dbbb39e9555147ddc6,https://review.opendev.org/c/openstack/neutron/+/986832,"debug, logs"
+neutron,986832,EVPN extension finite state machine event handler,neutron/agent/ovn/extensions/evpn/fsm.py,109,6,514204ee_b72f763c,b163b18c_3ece6e9e,Jakub Libosvar,"yes, once we have all data we need, the ""advertise"" piece should configure frr. The LOG message should be on L98",2026-05-18 12:49:19.000000000,True,c1f5306a7a051cb2d583f0dbbb39e9555147ddc6,https://review.opendev.org/c/openstack/neutron/+/986832,log
+neutron,986832,EVPN extension finite state machine event handler,neutron/agent/ovn/extensions/evpn/netlink_monitor.py,102,6,4743087b_e231757e,,Jakub Libosvar,"if we're not logging or doing anything, we can do `discard()`",2026-05-18 13:09:48.000000000,True,c1f5306a7a051cb2d583f0dbbb39e9555147ddc6,https://review.opendev.org/c/openstack/neutron/+/986832,logging
+neutron,984409,Created OVN Agent EVPN extension & netlink monitor,neutron/agent/ovn/extensions/evpn/netlink_monitor.py,51,3,4fd070a4_ce02bfe9,,Miro Tomaska,"I personally don't like to `pass` any exception. At least log a warn/info log,
+E.g. `f""Failed to parse vrf from {ifname}""`
+
+nit: I dont see how that code would produce an IndexError",2026-04-30 02:04:31.000000000,True,944aa7f457f8382f5b991c282e9fb24146ae6a4a,https://review.opendev.org/c/openstack/neutron/+/984409,"info, log, warn"
+neutron,984409,Created OVN Agent EVPN extension & netlink monitor,neutron/agent/ovn/extensions/evpn/netlink_monitor.py,60,11,49d1855d_d103dd93,,Jakub Libosvar,"Either:
+```
+ifname, vni = self._parse()
+try:
+    self.remove(vni)
+    LOG.info(""VRF deleted: %s (VNI %d)"", ifname, vni)
+except KeyError:
+    pass
+```
+or better
+```
+try:
+    ifname, vni = self._parse()
+    self._known_vrfs.discard(vni)
+    LOG.info(""VRF deleted: %s (VNI %d)"", ifname, vni)
+except UnknownMessage:
+    pass
+```",2026-05-12 18:47:18.000000000,True,78f5e39812e2596121cea62cf5672cf4f33664ab,https://review.opendev.org/c/openstack/neutron/+/984409,log.info
+neutron,988044,Set MTU of metadata and OVN LB HM port tap interfaces to network MTU,neutron/agent/ovn/metadata/agent.py,738,2,273195a3_124bfd3a,,Miro Tomaska,"nit: `get` provides a way to specify default value `dictionary.get(keyname, default_value=None)`
+
+Also isn't 0 a bad default value? Why not default to `1500`? And log a warning that mtu was not retrieved and default of 1500 is getting set instead.",2026-05-14 14:22:47.000000000,True,76fd035791149903bb2ae06879a91ef82cb7c811,https://review.opendev.org/c/openstack/neutron/+/988044,"log, warning"
+neutron,988251,Guard BGPWorker against missing _reconciler,/PATCHSET_LEVEL,,3,4cdff7ab_20c34b2c,,Rodolfo Alonso,"BTW, I see errors in the periodic workers process: https://72d8b9e31cc42ce28c21-5ee64c90e88fa7c06fc3e7f7cd052613.ssl.cf2.rackcdn.com/openstack/b803d1fc34954f3fb9b694f03e43090f/controller/logs/screen-neutron-periodic-workers.txt",2026-05-14 08:42:14.000000000,False,a2d5b52cdffb0e3c555c234a6480aeed8a0291c2,https://review.opendev.org/c/openstack/neutron/+/988251,logs
+neutron,988251,Guard BGPWorker against missing _reconciler,neutron/services/bgp/reconciler.py,49,3,a02e5676_3f917ebd,,Rodolfo Alonso,"I'm executing this patch locally and I'm having the following errors:
+```
+Traceback (most recent call last):
+  File ""/opt/stack/oslo.service/oslo_service/backend/_threading/service.py"", line 130, in run
+    self.service_instance.wait()
+  File ""/opt/stack/neutron/neutron/services/bgp/worker.py"", line 30, in wait
+    self._reconciler.full_sync()
+  File ""/opt/stack/neutron/neutron/services/bgp/reconciler.py"", line 82, in full_sync
+    if not self.nb_api.ovsdb_connection.idl.is_lock_contended:
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AttributeError: 'NoneType' object has no attribute 'ovsdb_connection'
+Traceback (most recent call last):
+  File ""/opt/stack/oslo.service/oslo_service/backend/_threading/service.py"", line 130, in run
+    self.service_instance.wait()
+  File ""/opt/stack/neutron/neutron/services/bgp/worker.py"", line 30, in wait
+    self._reconciler.full_sync()
+  File ""/opt/stack/neutron/neutron/services/bgp/reconciler.py"", line 82, in full_sync
+    if not self.nb_api.ovsdb_connection.idl.is_lock_contended:
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AttributeError: 'NoneType' object has no attribute 'ovsdb_connection'
+Traceback (most recent call last):
+  File ""/opt/stack/oslo.service/oslo_service/backend/_threading/service.py"", line 130, in run
+    self.service_instance.wait()
+  File ""/opt/stack/neutron/neutron/services/bgp/worker.py"", line 30, in wait
+    self._reconciler.full_sync()
+  File ""/opt/stack/neutron/neutron/services/bgp/reconciler.py"", line 82, in full_sync
+    if not self.nb_api.ovsdb_connection.idl.is_lock_contended:
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AttributeError: 'NoneType' object has no attribute 'ovsdb_connection'
+```
+
+The `BGPWorker.wait` method is called before the IDLs are created.",2026-05-14 08:41:40.000000000,True,a2d5b52cdffb0e3c555c234a6480aeed8a0291c2,https://review.opendev.org/c/openstack/neutron/+/988251,traceback
+neutron,988251,Guard BGPWorker against missing _reconciler,neutron/services/bgp/reconciler.py,84,5,efe40514_af6adb35,44270ba4_6ed54f27,Jakub Libosvar,Shall we also log after we're done waiting?,2026-05-14 15:29:33.000000000,True,47c6ecb9ff3459cdcf0d2738fab28a6cb993a55d,https://review.opendev.org/c/openstack/neutron/+/988251,log
+neutron,988251,Guard BGPWorker against missing _reconciler,neutron/services/bgp/reconciler.py,64,7,e4ee7055_86d3e021,,Jakub Libosvar,nit: As this is related to concurrency and occurs only during the start - I'd add an info level log here.,2026-05-14 12:52:18.000000000,True,e9be452f6fdd2c1558eed29dac7d80de455cd0aa,https://review.opendev.org/c/openstack/neutron/+/988251,"info, log"
+neutron,988376,pyproject: Update packaging configuration,/PATCHSET_LEVEL,,1,4ea6dddb_7ddc9657,,Rodolfo Alonso,Can you describe where do you find this problem? What deprecation warning are you referring?,2026-05-13 07:03:38.000000000,False,2325aa5c3030c66b124aaf3998e7b3aabde2d680,https://review.opendev.org/c/openstack/neutron/+/988376,warning
+neutron,988376,pyproject: Update packaging configuration,/PATCHSET_LEVEL,,1,cd9b4cd0_789d81d5,0fcd9789_af0d2d6d,Doug Goldstein,"@ralonsoh@redhat.com Sorry for the lack of a link before. I was on mobile and the logs are so big they make my phone mad.
+
+So if you look at your most recent gerrit patch uploaded here's a link to the Zuul job results. https://zuul.opendev.org/t/openstack/build/58f04a950f95412a9c57974bd2acb67e/log/job-output.txt
+
+Lines 1301 to 1344 are deprecation notices for the license and this cleans that up. But the bigger problem... lines 1381 to 18721.. Yes 16 THOUSAND lines of warnings are from the package discovery and that's what this also cleans up.",2026-05-13 13:55:55.000000000,True,2325aa5c3030c66b124aaf3998e7b3aabde2d680,https://review.opendev.org/c/openstack/neutron/+/988376,"log, logs"
+neutron,982622,Add --port option to remove-duplicated-port-bindings script,neutron/cmd/remove_duplicated_port_bindings.py,63,4,64b8b294_161b6a96,44bb1789_70cbb0ec,Kyuyeong Lee,"Thank you for the review. I've added UUID validation using `uuidutils.is_uuid_like()` to ensure the provided port ID is a valid UUID format.
+If an invalid port ID is provided, the script will log an error and exit with status code 1.",2026-04-03 02:17:55.000000000,False,0b52a04bfd12518a8ad42e79ecc83e85b5250137,https://review.opendev.org/c/openstack/neutron/+/982622,log
+neutron,986344,Handle invalid MAC in metadata agent port provisioning,neutron/agent/ovn/metadata/agent.py,633,3,2c393de4_7a8e8f2a,,Rodolfo Alonso,"A couple of comments here:
+1) I'm adding a new bug to report the issue with the number of elements returned in this method. This error was introduced by https://review.opendev.org/q/Ie15c3344161ad521bf10b98303c7bb730351e2d8. It is worth checking if that is also in D/S repos.
+2) For `port.mac == [ovn_const.UNKNOWN_ADDR]` we should not log a warning. This is something expected, we can log an INFO message.",2026-04-28 11:06:17.000000000,True,f810029f76504809b3b1f8f91df3135f2f58c778,https://review.opendev.org/c/openstack/neutron/+/986344,"info, log, warning"
+neutron,986344,Handle invalid MAC in metadata agent port provisioning,neutron/agent/ovn/metadata/agent.py,635,4,b964a0d7_07973412,,Jakub Libosvar,"As the outcome is that this port will not have metadata service working, I'd put a warning here and state that this port will not have metadata.",2026-04-28 12:04:12.000000000,True,3ecb68e29eb7a56f362632535cd7ec9f8846316a,https://review.opendev.org/c/openstack/neutron/+/986344,warning
+neutron,985722,Fix unbounded thread pool in OVN MaintenanceThread,neutron/tests/unit/plugins/ml2/drivers/ovn/mech_driver/ovsdb/test_maintenance.py,39,1,85cb30b6_c3b569c6,b67d7c79_1243b4da,Adam Harwell,"So, I don't have a huge issue with this the way it is now, but I've run like three models against it and they all warn about it possibly being flaky due to background thread noise and using sleep()...
+
+Per opus46 (which I trust the most of them):
+> Keep the real execution test but make it deterministic:
+- Don't count threads — instead inspect executor._max_workers directly (the actual invariant we care about)
+- Still run real tasks to verify they complete (proves the executor works)
+- Remove unused active_threads collection
+- Remove the extra executor_factory() call
+
+So maybe something like this?
+```
+def test_start_bounds_thread_pool_executor(self):
+    """"""Verify MaintenanceThread runs periodic tasks with one worker.""""""
+    num_tasks = 5
+    run_counter = [0] * num_tasks
+    target_runs = 5
+    class _PeriodicTask:
+        def __init__(self, idx):
+            self.idx = idx
+        @periodics.periodic(spacing=0.05)
+        def trivial_task(self):
+            run_counter[self.idx] += 1
+            if run_counter[self.idx] >= target_runs:
+                raise periodics.NeverAgain
+    mt = maintenance.MaintenanceThread()
+    for idx in range(num_tasks):
+        mt.add_periodics(_PeriodicTask(idx))
+    mt.start()
+    # Assert the executor is bounded to 1 worker
+    executor = mt._worker._executor_factory()
+    self.assertEqual(1, executor._max_workers)
+    executor.shutdown(wait=False)
+    # Wait for all periodic tasks to complete
+    mt._thread.join(timeout=10)
+    self.assertTrue(all(target_runs == c for c in run_counter))
+```
+We still avoid mocks but try to be more deterministic (assert _max_workers directly, no thread counting which might get skewed by parallel stuff).
+
+Thoughts? I feel like this might be bikeshedding at this point but I don't want to be the one to introduce a flaky test to the neutron gates :D",2026-04-22 09:56:46.000000000,False,853d8fe9bc09da69d8b2c39f7ccebb16fe439a5e,https://review.opendev.org/c/openstack/neutron/+/985722,warn
+neutron,982489,bgp: Collect logs from Venvs,/PATCHSET_LEVEL,,3,8b568fe1_b0faa618,,Terry Wilson,"Looking at the dsvm-functional logs, it looks like only the bgp tests now have .db files.
+```twilson@fedora:/tmp/opt/stack/logs/dsvm-functional-logs$ find . -name ""*.db""|grep -v bgp|wc -l
+0
+twilson@fedora:/tmp/opt/stack/logs/dsvm-functional-logs$ find . -name ""*.db""|wc -l
+292
+```",2026-04-01 16:12:57.000000000,False,dc4c6c481b0db5a475449df8dd36eebec5934747,https://review.opendev.org/c/openstack/neutron/+/982489,logs
+neutron,982489,bgp: Collect logs from Venvs,/PATCHSET_LEVEL,,3,33ee23c5_ea4f010c,755d078c_5496a5b1,Jakub Libosvar,I found out Neutron OvsdbFixture and ovsdbapp use different naming for log and DB files. I'll change the naming for Neutron. Good catch 😊,2026-04-02 15:16:12.000000000,False,dc4c6c481b0db5a475449df8dd36eebec5934747,https://review.opendev.org/c/openstack/neutron/+/982489,log
+neutron,982489,bgp: Collect logs from Venvs,/PATCHSET_LEVEL,,3,755d078c_5496a5b1,8b568fe1_b0faa618,Terry Wilson,"Maybe something with removing the setup_test_logging call? Seems weird that if we always are doing the addCleanup instead of just in _start_ovsdb_server() that it wouldn't be called.
+
+Example output from one of the non-bgp tests:
+```
+026-03-30 16:54:17.217 79281 INFO neutron.tests.functional.base [None req-1035f524-031a-4987-a121-6ba6ba40d54a - 46f70361-ba71-4bd0-9769-3573fd227c4b - - - -] File /tmp/tmpwpidd9f0/ovnnb_db.log not found
+2026-03-30 16:54:17.217 79281 INFO neutron.tests.functional.base [None req-1035f524-031a-4987-a121-6ba6ba40d54a - 46f70361-ba71-4bd0-9769-3573fd227c4b - - - -] File /tmp/tmpwpidd9f0/ovnnb_db.db not found
+2026-03-30 16:54:17.218 79281 INFO neutron.tests.functional.base [None req-1035f524-031a-4987-a121-6ba6ba40d54a - 46f70361-ba71-4bd0-9769-3573fd227c4b - - - -] File /tmp/tmpwpidd9f0/ovnsb_db.log not found
+2026-03-30 16:54:17.218 79281 INFO neutron.tests.functional.base [None req-1035f524-031a-4987-a121-6ba6ba40d54a - 46f70361-ba71-4bd0-9769-3573fd227c4b - - - -] File /tmp/tmpwpidd9f0/ovnsb_db.db not found
+2026-03-30 16:54:17.218 79281 INFO neutron.tests.functional.base [None req-1035f524-031a-4987-a121-6ba6ba40d54a - 46f70361-ba71-4bd0-9769-3573fd227c4b - - - -] File /tmp/tmpwpidd9f0/db.log not found
+2026-03-30 16:54:17.218 79281 INFO neutron.tests.functional.base [None req-1035f524-031a-4987-a121-6ba6ba40d54a - 46f70361-ba71-4bd0-9769-3573fd227c4b - - - -] File /tmp/tmpwpidd9f0/db.db not found```
+```
+A northd log file was all that was in the directory.",2026-04-01 16:25:54.000000000,True,dc4c6c481b0db5a475449df8dd36eebec5934747,https://review.opendev.org/c/openstack/neutron/+/982489,"info, log"
+neutron,982593,Use project_id in policy and miscellaneous plugin code,neutron/pecan_wsgi/controllers/quota.py,142,5,69020920_61942896,73d002f3_452ffcf8,Brian Haley,"Done. It was generating a warning but I didn't even see it:
+
+Captured stderr:
+~~~~~~~~~~~~~~~~
+    /home/bhaley/git/neutron.dev/neutron/extensions/quotasv2.py:105: UserWarning: ""tenant"" Quota API method is deprecated, use ""project"" instead
+  warnings.warn(",2026-04-06 17:22:21.000000000,False,bb1242fa987b600658abedec14c1becf577544b8,https://review.opendev.org/c/openstack/neutron/+/982593,"warn, warning"
+neutron,981556,Add logging decorator for OVN maintenance methods,neutron/plugins/ml2/drivers/ovn/mech_driver/ovsdb/maintenance.py,103,2,387ab380_e73c89a9,ec687ddc_55342fdc,Chris Buggy,They have the option to pass multiple messages I thought it would keep the logs more readable if needed. I'm happy to remove if you think it's not needed?,2026-03-26 21:36:33.000000000,True,c5eb090fc7f8e69e12178bf032d3885ffde9d219,https://review.opendev.org/c/openstack/neutron/+/981556,logs
+neutron,981556,Add logging decorator for OVN maintenance methods,neutron/plugins/ml2/drivers/ovn/mech_driver/ovsdb/maintenance.py,581,2,957bf8be_826b6529,595ba43c_7401851e,Chris Buggy,I thought logging the method name would be enough of explanation but I'll add the start message back,2026-03-26 21:36:33.000000000,False,c5eb090fc7f8e69e12178bf032d3885ffde9d219,https://review.opendev.org/c/openstack/neutron/+/981556,logging
+neutron,983738,Do not update unmodified ACLs in logapi service,neutron/services/logapi/drivers/ovn/driver.py,117,3,11cd71cb_7723b78e,,Slawek Kaplonski,"nitty nit: you can do it without ""if"":
+
+    return (acl.log != expected_log or
+            acl.name != [log_name] or
+            acl.meter != [meter_name] or
+            acl.severity != ['info'] or
+            acl.label == 0)",2026-04-09 08:27:38.000000000,True,2daa46a618107cdb5ea4ba99b0e60bd25b5d4069,https://review.opendev.org/c/openstack/neutron/+/983738,"info, log"

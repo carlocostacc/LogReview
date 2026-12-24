@@ -1,4 +1,5 @@
 ﻿"_number","project","branch","subject","status","created","updated","submitted"
+"1002657","openstack/nova","master","cinder: Replace legacy auth options (2/3)","MERGED","2026-08-27 14:49:37.000000000","2026-12-23 20:43:55.000000000","2026-12-23 20:42:55.000000000"
 "1021313","openstack/nova","master","ci: Cap stestr concurrency to 4 in py314 functional jobs","MERGED","2026-12-18 07:45:58.000000000","2026-12-22 09:18:56.000000000","2026-12-21 18:33:33.000000000"
 "1020518","openstack/nova","stable/2025.2","Fix ironic instance rebuild with API >=2.93","MERGED","2026-12-14 09:39:04.000000000","2026-12-21 19:09:12.000000000","2026-12-21 19:08:14.000000000"
 "1020583","openstack/nova","unmaintained/2024.1","Fix network mtu metadata disappears after attaching","MERGED","2026-12-14 15:05:49.000000000","2026-12-17 23:22:14.000000000","2026-12-17 23:19:50.000000000"
@@ -998,4 +999,3 @@
 "545034","openstack/nova","master","Allow to configure amount of PCIe ports","MERGED","2018-02-15 16:57:09.000000000","2025-07-09 13:37:49.000000000","2018-03-08 15:17:25.000000000"
 "948076","openstack/nova","master","Replace utils.spawn_n with spawn","MERGED","2025-04-24 13:29:18.000000000","2025-07-04 18:02:03.000000000","2025-07-04 18:00:25.000000000"
 "952266","openstack/nova","master","db: Resolve alembic deprecation warning","MERGED","2025-06-10 15:21:21.000000000","2025-07-04 13:17:25.000000000","2025-07-04 13:16:23.000000000"
-"948072","openstack/nova","master","Use futurist for _get_default_green_pool()","MERGED","2025-04-24 12:58:01.000000000","2025-07-03 17:27:33.000000000","2025-07-03 17:11:12.000000000"

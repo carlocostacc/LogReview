@@ -1,8 +1,10 @@
+$dataDir = Join-Path $PSScriptRoot 'DataBase'
+[System.IO.Directory]::CreateDirectory($dataDir) | Out-Null
 $projects = @("neutron", "nova", "cinder")
 
 foreach ($project in $projects) {
 
-    $changes = Import-Csv "${project}_changes.csv"
+    $changes = Import-Csv -LiteralPath (Join-Path $dataDir "${project}_changes.csv") -ErrorAction Stop
     $counter = 0
 
     $comments = foreach ($change in $changes) {
@@ -44,13 +46,13 @@ foreach ($project in $projects) {
         }
         catch {
             Write-Warning "Failed to retrieve change $changeID : $_"
-            "$project,$changeID" | Add-Content "failed_requests.txt"
+            "$project,$changeID" | Add-Content -LiteralPath (Join-Path $dataDir "failed_requests.txt")
         }
 
         Start-Sleep -Milliseconds 500
     }
 
-    $comments | Export-Csv "${project}_comments.csv" -NoTypeInformation -Encoding UTF8
+    $comments | Export-Csv -LiteralPath (Join-Path $dataDir "${project}_comments.csv") -NoTypeInformation -Encoding UTF8
 
     Write-Host "$project completed - $(@($comments).Count) comments collected" -ForegroundColor Green
 }

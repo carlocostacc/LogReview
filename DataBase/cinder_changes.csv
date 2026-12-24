@@ -1,5 +1,6 @@
 ﻿"_number","project","branch","subject","status","created","updated","submitted"
-"994819","openstack/cinder","master","Fix service_uuid not set on cinder manage volumes","MERGED","2026-06-24 20:14:11.000000000","2026-12-23 20:17:59.000000000","2026-12-23 20:16:34.000000000"
+"1021715","openstack/cinder","master","Backfill service_uuid and shared_targets on managed volumes","MERGED","2026-12-22 09:09:01.000000000","2026-12-24 12:53:42.000000000","2026-12-24 12:52:38.000000000"
+"994819","openstack/cinder","master","Fix service_uuid not set on cinder manage volumes","MERGED","2026-06-24 20:14:11.000000000","2026-12-23 21:58:35.000000000","2026-12-23 20:16:34.000000000"
 "1019237","openstack/cinder","stable/2025.2","IBM SVF: remove SSH retry loop and sleep","MERGED","2026-12-07 08:56:37.000000000","2026-12-23 20:13:58.000000000","2026-12-23 20:12:49.000000000"
 "1001202","openstack/cinder","master","db: Resolve TODO","MERGED","2026-08-17 17:34:44.000000000","2026-12-22 08:38:46.000000000","2026-12-22 08:37:44.000000000"
 "1019236","openstack/cinder","stable/2026.1","IBM SVF: remove SSH retry loop and sleep","MERGED","2026-12-07 08:50:22.000000000","2026-12-22 01:59:40.000000000","2026-12-22 01:58:43.000000000"
@@ -998,4 +999,3 @@
 "896442","openstack/cinder","master","db: Remove erroneous primary key definitions","MERGED","2023-09-25 16:57:23.000000000","2024-02-27 08:18:57.000000000","2024-02-22 14:20:20.000000000"
 "896443","openstack/cinder","master","db: Set name for FK constraint","MERGED","2023-09-25 16:57:23.000000000","2024-02-27 01:00:05.000000000","2024-02-22 14:20:24.000000000"
 "907768","openstack/cinder","master","Dell PowerMax: Added timeout into rest API call.","MERGED","2024-02-09 13:42:50.000000000","2024-02-27 00:04:22.000000000","2024-02-26 19:10:46.000000000"
-"907417","openstack/cinder","master","Remove six from FusionStorage driver","MERGED","2024-02-01 12:05:36.000000000","2024-02-26 20:49:12.000000000","2024-02-14 10:16:12.000000000"

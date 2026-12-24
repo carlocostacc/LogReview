@@ -1,10 +1,12 @@
 $ErrorActionPreference = 'Stop'
+$dataDir = Join-Path $PSScriptRoot 'DataBase'
+[System.IO.Directory]::CreateDirectory($dataDir) | Out-Null
 $projects = @("neutron", "nova", "cinder")
 $target = 1000
 $batchSize = 100
 
 foreach ($project in $projects) {
-    $csvPath = "${project}_changes.csv"
+    $csvPath = Join-Path $dataDir "${project}_changes.csv"
     $changes = [ordered]@{}
     if (Test-Path -LiteralPath $csvPath -PathType Leaf) {
         foreach ($row in (Import-Csv -LiteralPath $csvPath)) {
@@ -25,7 +27,7 @@ foreach ($project in $projects) {
         if ($json -notmatch '^\s*\[') {
             throw "[$project] Expected a Gerrit JSON array at offset $offset."
         }
-        # Keep the array as an object so we can add a property to it for easier processing
+        # Keep the array as an object property on both Windows PowerShell 5.1 and PowerShell 7.
         $page = ConvertFrom-Json -InputObject ('{"items":' + $json + '}')
         $batch = $page.items
         if ($batch.Count -eq 0) { break }
